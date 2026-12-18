@@ -1,0 +1,380 @@
+import fs from "node:fs";
+import path from "node:path";
+import { randomBytes } from "node:crypto";
+import express, { type NextFunction, type Request, type Response } from "express";
+import multer from "multer";
+import sharp from "sharp";
+import {
+  SESSION_MS,
+  clearSessionCookie,
+  hashToken,
+  isSecureRequest,
+  readCookie,
+  safeEqual,
+  sessionCookie,
+  SESSION_COOKIE,
+} from "./auth.ts";
+import { allowRate, PROXY_HOSTS, searchCovers } from "./covers.ts";
+import {
+  deleteExpiredSessions,
+  deleteSession,
+  hasSession,
+  insertSession,
+  openDatabase,
+} from "./db.ts";
+import { HttpError, asyncRoute, clip } from "./http.ts";
+import { cleanupStaleImports, ensureUploads, safeStoredName } from "./images.ts";
+import { downloadPublic } from "./remote.ts";
+import { listTracks, rescanLibrary, streamMovie, streamTrack } from "./library.ts";
+import {
+  createItem,
+  deleteItem,
+  deleteSamples,
+  getItem,
+  importCover,
+  listItems,
+  parseFields,
+  replaceCover,
+  ensureGearCatalog,
+  restoreSamples,
+  seedIfEmpty,
+  updateItem,
+  type CoverSource,
+  type Ctx,
+} from "./service.ts";
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024, files: 4 },
+});
+
+function clientAddress(req: Request): string {
+  const forwarded = req.headers["x-forwarded-for"];
+  if (typeof forwarded === "string" && forwarded.trim()) return forwarded.split(",")[0]?.trim() || "local";
+  return req.ip || "local";
+}
+
+function coverSource(body: Record<string, unknown>, file: Express.Multer.File | undefined, prefix: string): CoverSource {
+  return {
+    file: file ? { buffer: file.buffer } : null,
+    ref: clip(body[`${prefix}Ref`], 80),
+    url: clip(body[`${prefix}Url`], 2000),
+    clear: body[`${prefix}Clear`] === "1" || body[`${prefix}Clear`] === "true",
+  };
+}
+
+function bodyOf(req: Request): Record<string, unknown> {
+  if (req.body && typeof req.body === "object" && !Buffer.isBuffer(req.body)) {
+    return req.body as Record<string, unknown>;
+  }
+  return {};
+}
+
+export async function createApp(options: {
+  dataDir: string;
+  passcode?: string;
+  clientDist?: string | null;
+  musicDir?: string | null;
+  moviesDir?: string | null;
+}): Promise<{ app: express.Express; close: () => void }> {
+  const passcode = (options.passcode || "").trim();
+  const uploads = ensureUploads(options.dataDir);
+  const db = openDatabase(path.join(options.dataDir, "shelf.sqlite"));
+  const ctx: Ctx = {
+    db,
+    uploads,
+    musicDir: options.musicDir ?? null,
+    moviesDir: options.moviesDir ?? null,
+  };
+  cleanupStaleImports(uploads);
+  const seeded = await seedIfEmpty(ctx);
+  await ensureGearCatalog(ctx);
+
+  const app = express();
+  app.disable("x-powered-by");
+  app.set("trust proxy", 1);
+  app.use((_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "same-origin");
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
+    next();
+  });
+  app.use(express.json({ limit: "1mb" }));
+
+  function unlocked(req: Request): boolean {
+    if (!passcode) return true;
+    const token = readCookie(req.headers.cookie, SESSION_COOKIE);
+    if (!token) return false;
+    deleteExpiredSessions(db, Date.now());
+    return hasSession(db, hashToken(token), Date.now());
+  }
+
+  function requireWriter(req: Request, res: Response, next: NextFunction) {
+    if (unlocked(req)) return next();
+    res.status(401).json({ error: "Unlock the shelf to change your collection." });
+  }
+
+  app.get("/api/health", (_req, res) => {
+    res.json({ ok: true, seeded });
+  });
+
+  app.get("/api/auth/status", (req, res) => {
+    res.json({ authRequired: Boolean(passcode), unlocked: unlocked(req) });
+  });
+
+  app.post(
+    "/api/auth/unlock",
+    asyncRoute(async (req, res) => {
+      if (!passcode) {
+        res.json({ authRequired: false, unlocked: true });
+        return;
+      }
+      const given = clip(bodyOf(req).passcode, 200);
+      if (!given || !safeEqual(given, passcode)) {
+        throw new HttpError(401, "That passcode is not right.");
+      }
+      const token = randomBytes(32).toString("hex");
+      insertSession(db, hashToken(token), Date.now() + SESSION_MS);
+      res.setHeader("Set-Cookie", sessionCookie(token, isSecureRequest(req)));
+      res.json({ authRequired: true, unlocked: true });
+    }),
+  );
+
+  app.post("/api/auth/lock", (req, res) => {
+    const token = readCookie(req.headers.cookie, SESSION_COOKIE);
+    if (token) deleteSession(db, hashToken(token));
+    res.setHeader("Set-Cookie", clearSessionCookie(isSecureRequest(req)));
+    res.json({ authRequired: Boolean(passcode), unlocked: !passcode });
+  });
+
+  app.post(
+    "/api/nas/rescan",
+    requireWriter,
+    asyncRoute(async (_req, res) => {
+      res.json(await rescanLibrary(ctx));
+    }),
+  );
+
+  app.post(
+    "/api/music/rescan",
+    requireWriter,
+    asyncRoute(async (_req, res) => {
+      res.json(await rescanLibrary(ctx));
+    }),
+  );
+
+  app.get("/api/music/tracks", (req, res) => {
+    const mediaId = typeof req.query.mediaId === "string" ? req.query.mediaId : "";
+    res.json({ tracks: listTracks(ctx, mediaId) });
+  });
+
+  app.get(
+    "/api/music/stream/:trackId",
+    asyncRoute(async (req, res) => {
+      streamTrack(req, res, ctx, String(req.params.trackId || ""));
+    }),
+  );
+
+  app.get(
+    "/api/movies/stream/:movieId",
+    asyncRoute(async (req, res) => {
+      streamMovie(req, res, ctx, String(req.params.movieId || ""));
+    }),
+  );
+
+  app.get("/api/media", (req, res) => {
+    const q = typeof req.query.q === "string" ? req.query.q : "";
+    const type = typeof req.query.type === "string" ? req.query.type : "";
+    res.json({ items: listItems(ctx, { q, type }) });
+  });
+
+  app.get(
+    "/api/covers/search",
+    requireWriter,
+    asyncRoute(async (req, res) => {
+      if (!allowRate(`search:${clientAddress(req)}`, 30, 60_000)) {
+        throw new HttpError(429, "Too many cover searches. Wait a moment and try again.");
+      }
+      const q = typeof req.query.q === "string" ? req.query.q : "";
+      const type = typeof req.query.type === "string" ? req.query.type : "all";
+      const results = await searchCovers(q, type);
+      res.json({ results });
+    }),
+  );
+
+  app.get(
+    "/api/covers/proxy",
+    requireWriter,
+    asyncRoute(async (req, res) => {
+      if (!allowRate(`proxy:${clientAddress(req)}`, 120, 60_000)) {
+        throw new HttpError(429, "Too many image requests. Wait a moment and try again.");
+      }
+      const target = typeof req.query.url === "string" ? req.query.url : "";
+      const downloaded = await downloadPublic(target, { allowHosts: PROXY_HOSTS, maxBytes: 8 * 1024 * 1024 });
+      try {
+        await sharp(downloaded.buffer, { failOn: "none", limitInputPixels: 40_000_000 }).metadata();
+      } catch {
+        throw new HttpError(400, "That link did not return an image.");
+      }
+      const type = downloaded.contentType.startsWith("image/") ? downloaded.contentType : "image/jpeg";
+      res.setHeader("Content-Type", type);
+      res.setHeader("Cache-Control", "public, max-age=86400");
+      res.send(downloaded.buffer);
+    }),
+  );
+
+  app.post(
+    "/api/covers/import",
+    requireWriter,
+    upload.single("file"),
+    asyncRoute(async (req, res) => {
+      const body = bodyOf(req);
+      let buffer: Buffer | null = req.file?.buffer ?? null;
+      if (!buffer && clip(body.url, 2000)) {
+        const downloaded = await downloadPublic(clip(body.url, 2000));
+        buffer = downloaded.buffer;
+      }
+      if (!buffer) throw new HttpError(400, "Add an image file or an image URL.");
+      const saved = await importCover(ctx, buffer);
+      res.status(201).json(saved);
+    }),
+  );
+
+  app.delete(
+    "/api/media/samples",
+    requireWriter,
+    asyncRoute(async (_req, res) => {
+      const deleted = deleteSamples(ctx);
+      res.json({ deleted });
+    }),
+  );
+
+  app.post(
+    "/api/media/samples/restore",
+    requireWriter,
+    asyncRoute(async (_req, res) => {
+      const items = await restoreSamples(ctx);
+      res.json({ items });
+    }),
+  );
+
+  app.get(
+    "/api/media/:id",
+    asyncRoute(async (req, res) => {
+      res.json({ item: getItem(ctx, String(req.params.id)) });
+    }),
+  );
+
+  const mediaUpload = upload.fields([
+    { name: "coverFront", maxCount: 1 },
+    { name: "coverBack", maxCount: 1 },
+  ]);
+
+  app.post(
+    "/api/media",
+    requireWriter,
+    mediaUpload,
+    asyncRoute(async (req, res) => {
+      const body = bodyOf(req);
+      const files = (req.files || {}) as Record<string, Express.Multer.File[]>;
+      const item = await createItem(ctx, parseFields(body), {
+        front: coverSource(body, files.coverFront?.[0], "coverFront"),
+        back: coverSource(body, files.coverBack?.[0], "coverBack"),
+      });
+      res.status(201).json({ item });
+    }),
+  );
+
+  app.patch(
+    "/api/media/:id",
+    requireWriter,
+    mediaUpload,
+    asyncRoute(async (req, res) => {
+      const body = bodyOf(req);
+      const files = (req.files || {}) as Record<string, Express.Multer.File[]>;
+      const item = await updateItem(ctx, String(req.params.id), parseFields(body), {
+        front: coverSource(body, files.coverFront?.[0], "coverFront"),
+        back: coverSource(body, files.coverBack?.[0], "coverBack"),
+      });
+      res.json({ item });
+    }),
+  );
+
+  app.post(
+    "/api/media/:id/cover",
+    requireWriter,
+    upload.single("file"),
+    asyncRoute(async (req, res) => {
+      const body = bodyOf(req);
+      const slot = clip(body.slot, 10) === "back" ? "back" : "front";
+      const item = await replaceCover(ctx, String(req.params.id), slot, {
+        file: req.file ? { buffer: req.file.buffer } : null,
+        ref: clip(body.ref, 80),
+        url: clip(body.url, 2000),
+      });
+      res.json({ item });
+    }),
+  );
+
+  app.delete(
+    "/api/media/:id",
+    requireWriter,
+    asyncRoute(async (req, res) => {
+      deleteItem(ctx, String(req.params.id));
+      res.json({ ok: true });
+    }),
+  );
+
+  app.get("/media/files/:name", (req, res) => {
+    const name = safeStoredName(path.basename(String(req.params.name || "")));
+    if (!name) {
+      res.status(404).end();
+      return;
+    }
+    const file = path.join(uploads, name);
+    if (!file.startsWith(uploads) || !fs.existsSync(file)) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.type("webp");
+    res.sendFile(file);
+  });
+
+  if (options.clientDist && fs.existsSync(path.join(options.clientDist, "index.html"))) {
+    const dist = options.clientDist;
+    app.use(express.static(dist, { index: false, maxAge: "1h" }));
+    app.use((req, res, next) => {
+      if (req.method !== "GET" && req.method !== "HEAD") return next();
+      if (req.path.startsWith("/api") || req.path.startsWith("/media")) return next();
+      res.sendFile(path.join(dist, "index.html"));
+    });
+  }
+
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "Not found." });
+  });
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof multer.MulterError) {
+      const message = err.code === "LIMIT_FILE_SIZE" ? "Image is too large (max 15 MB)." : "Could not read that upload.";
+      res.status(400).json({ error: message });
+      return;
+    }
+    if (err instanceof HttpError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    if (err instanceof SyntaxError) {
+      res.status(400).json({ error: "Request body was not valid JSON." });
+      return;
+    }
+    console.error(err);
+    res.status(500).json({ error: "Something went wrong on the shelf." });
+  });
+
+  return {
+    app,
+    close: () => db.close(),
+  };
+}

@@ -1,0 +1,12 @@
+node_modules
+dist
+client/dist
+server/dist
+data
+music
+movies
+.env
+*.log
+.DS_Store
+coverage
+*.tsbuildinfo
