@@ -5,7 +5,8 @@ import * as THREE from "three";
 import { ShelfContext } from "../shelfState";
 import { createBooth, type BoothModel } from "./devices/booth";
 import { calmTextures, disposeTree } from "./devices/registry";
-import { crateTitles, handleRoomRole, roleOf } from "./roomHit";
+import { crateTitles, deckSideOf, handleRoomRole, roleOf } from "./roomHit";
+import { ROLE_LABELS, publishRoomHover } from "../ui/roomHover";
 import { useCoverMap } from "./textures";
 
 export type DeckId = "a" | "b";
@@ -237,7 +238,7 @@ export function VinylOnBooth({
       pending.current = null;
       const travel = Math.max(hit.travel, Math.hypot(event.clientX - hit.x, event.clientY - hit.y));
       if (travel > 6) return;
-      if (state && handleRoomRole(hit.role, state, crateTitles(hit.control))) return;
+      if (state && handleRoomRole(hit.role, state, crateTitles(hit.control), deckSideOf(hit.control))) return;
       if (!mixer) return;
       if (hit.role === "lamp") {
         mixer.toggleLamp();
@@ -268,13 +269,16 @@ export function VinylOnBooth({
     built.setCrossfader(mixer.crossfade);
     built.setTrim("a", mixer.decks.a.trim);
     built.setTrim("b", mixer.decks.b.trim);
+    // Mixer lights follow the real transport, even with reduced motion.
+    const anyPlaying = mixer.decks.a.playing || mixer.decks.b.playing;
     built.animatePlayback(clock.elapsedTime, {
       aPlaying: mixer.decks.a.playing && !reduceMotion,
       bPlaying: mixer.decks.b.playing && !reduceMotion,
       aProgress: mixer.decks.a.duration ? mixer.decks.a.current / mixer.decks.a.duration : 0,
       bProgress: mixer.decks.b.duration ? mixer.decks.b.current / mixer.decks.b.duration : 0,
-      levels,
+      levels: anyPlaying ? levels : null,
     });
+    setMixerLights(built.group, anyPlaying);
   });
 
   return (
@@ -295,12 +299,72 @@ export function VinylOnBooth({
           }
           pending.current = { role, control, x: event.clientX, y: event.clientY, pointerId: event.pointerId, travel: 0 };
         }}
+        onPointerMove={(event: ThreeEvent<PointerEvent>) => {
+          // Mouse and pen only: touch has no hover, and a tap should not leave a stale tooltip.
+          if (event.pointerType === "touch" || event.buttons) {
+            publishRoomHover(null);
+            return;
+          }
+          const control = roleOf(event.object);
+          const role = control?.userData.role;
+          if (typeof role !== "string" || !ROLE_LABELS[role]) {
+            publishRoomHover(null);
+            gl.domElement.style.cursor = "";
+            return;
+          }
+          gl.domElement.style.cursor = "pointer";
+          publishRoomHover({ role, x: event.clientX, y: event.clientY });
+        }}
+        onPointerOut={() => {
+          publishRoomHover(null);
+          gl.domElement.style.cursor = "";
+        }}
+        onPointerLeave={() => {
+          publishRoomHover(null);
+          gl.domElement.style.cursor = "";
+        }}
       />
       <group position={[jacketAt.x, jacketAt.y, jacketAt.z]}>
         <Jacket front={jacketMap} back={null} />
       </group>
     </group>
   );
+}
+
+// Pioneer DJM-600 light materials, cached per booth so idle frames stay cheap.
+const mixerLightCache = new WeakMap<THREE.Object3D, THREE.MeshStandardMaterial[]>();
+
+function mixerLights(root: THREE.Object3D): THREE.MeshStandardMaterial[] {
+  const cached = mixerLightCache.get(root);
+  if (cached) return cached;
+  let mixerGroup: THREE.Object3D | null = null;
+  root.traverse((node) => {
+    if (!mixerGroup && node.userData.role === "pioneer-djm-600") mixerGroup = node;
+  });
+  const mats: THREE.MeshStandardMaterial[] = [];
+  (mixerGroup ?? root).traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const mat of list) {
+      const std = mat as THREE.MeshStandardMaterial;
+      if (std && std.emissive && std.emissive.getHex() !== 0 && !mats.includes(std)) mats.push(std);
+    }
+  });
+  if (mixerGroup) mixerLightCache.set(root, mats);
+  return mats;
+}
+
+function setMixerLights(root: THREE.Object3D, on: boolean) {
+  for (const mat of mixerLights(root)) {
+    if (!on) {
+      if (mat.userData.litEmissive === undefined) mat.userData.litEmissive = mat.emissive.getHex();
+      mat.emissiveIntensity = 0;
+      mat.emissive.setHex(0x000000);
+    } else if (typeof mat.userData.litEmissive === "number" && mat.emissive.getHex() === 0) {
+      mat.emissive.setHex(mat.userData.litEmissive);
+    }
+  }
 }
 
 const EMPTY_DECK = {

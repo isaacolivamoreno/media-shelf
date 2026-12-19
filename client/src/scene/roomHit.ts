@@ -37,7 +37,20 @@ const STATION_ROLES = new Set([
   "vinyl-crate",
 ]);
 
-export function handleRoomRole(role: string, shelf: ShelfState, titles: string[]): boolean {
+export function deckSideOf(object: Object3D): "a" | "b" | null {
+  let node: Object3D | null = object;
+  while (node) {
+    if (node.userData.deckSide === "a" || node.userData.deckSide === "b") return node.userData.deckSide;
+    node = node.parent;
+  }
+  return null;
+}
+
+export function handleRoomRole(role: string, shelf: ShelfState, titles: string[], deckSide: "a" | "b" | null = null): boolean {
+  if (role === "roland-909" && deckSide) {
+    shelf.focusStation(deckSide === "a" ? "roland-909-a" : "roland-909-b");
+    return true;
+  }
   if (role === "vinyl-crate") {
     shelf.focusStation("vinyl-crate");
     shelf.openCrate(titles);
