@@ -1,13 +1,13 @@
 import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { forwardRef, useContext, useEffect, useImperativeHandle, useMemo, useRef, type ComponentRef, type MutableRefObject, type Ref } from "react";
+import { forwardRef, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type MutableRefObject, type Ref } from "react";
 import * as THREE from "three";
 import { BOOTH_ID } from "../../../shared/gear";
 import type { MediaItem } from "../../../shared/types";
 import { ShelfContext, type RoomView } from "../shelfState";
 import { createBooth } from "./devices/booth";
 import { calmTextures, disposeTree } from "./devices/registry";
-import { adaptivePixelRatio, configureRenderer } from "./render-hygiene.js";
+import { adaptivePixelRatio, configureRenderer, isMobileDevice } from "./render-hygiene.js";
 import { publishSimClick } from "../ui/roomHover";
 import type { SimController } from "./devices/sim-character";
 import { crateTitles, deckSideOf, handleRoomRole, roleOf } from "./roomHit";
@@ -153,19 +153,95 @@ function isRoomItem(item: { type: string; customModelId: string | null } | undef
 }
 
 export const ShelfScene = forwardRef<ShelfHandle, SceneProps>(function ShelfScene(props, ref) {
+  const mobileGpu = props.mobile || isMobileDevice();
+  const [contextLost, setContextLost] = useState(false);
+  const canvasCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      canvasCleanupRef.current?.();
+      canvasCleanupRef.current = null;
+    };
+  }, []);
+
   return (
-    <Canvas
-      dpr={props.mobile ? [1, Math.min(1.25, adaptivePixelRatio({ mobile: true }))] : [1, adaptivePixelRatio({ mobile: false })]}
-      gl={{ antialias: true, alpha: true, powerPreference: "high-performance", stencil: false, failIfMajorPerformanceCaveat: false }}
-      camera={{ position: [0.15, 1.92, 4.35], fov: 52, near: 0.12, far: 80 }}
-      performance={{ min: 0.6 }}
-      onCreated={({ gl }) => {
-        gl.setClearColor(0x000000, 0);
-        configureRenderer(gl, { exposure: 1.08, shadows: false });
-      }}
-    >
-      <World {...props} handle={ref} />
-    </Canvas>
+    <>
+      <Canvas
+        dpr={mobileGpu ? [1, Math.min(1.25, adaptivePixelRatio({ mobile: true }))] : [1, adaptivePixelRatio({ mobile: false })]}
+        gl={{
+          antialias: !mobileGpu,
+          alpha: true,
+          powerPreference: mobileGpu ? "default" : "high-performance",
+          stencil: false,
+          failIfMajorPerformanceCaveat: false,
+        }}
+        camera={{ position: [0.15, 1.92, 4.35], fov: 52, near: 0.12, far: 80 }}
+        performance={{ min: mobileGpu ? 0.5 : 0.6 }}
+        onCreated={({ gl }) => {
+          gl.setClearColor(0x000000, 0);
+          configureRenderer(gl, { exposure: 1.08, shadows: false, mobile: mobileGpu });
+          (window as unknown as { __msRendererInfo?: () => { textures: number; geometries: number } }).__msRendererInfo = () => ({
+            textures: gl.info.memory.textures,
+            geometries: gl.info.memory.geometries,
+          });
+          canvasCleanupRef.current?.();
+          const el = gl.domElement;
+          const onLost = (event: Event) => {
+            event.preventDefault();
+            setContextLost(true);
+          };
+          const onRestored = () => {
+            setContextLost(false);
+          };
+          el.addEventListener("webglcontextlost", onLost, false);
+          el.addEventListener("webglcontextrestored", onRestored, false);
+          canvasCleanupRef.current = () => {
+            el.removeEventListener("webglcontextlost", onLost, false);
+            el.removeEventListener("webglcontextrestored", onRestored, false);
+          };
+        }}
+      >
+        <World {...props} handle={ref} />
+      </Canvas>
+      {contextLost ? (
+        <div
+          role="alert"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 40,
+            display: "grid",
+            placeItems: "center",
+            padding: "24px",
+            background: "rgba(18, 16, 14, 0.92)",
+            color: "#f4f1ea",
+            textAlign: "center",
+          }}
+        >
+          <div style={{ maxWidth: 320, display: "grid", gap: 12 }}>
+            <strong style={{ fontSize: 16 }}>3D view paused to save memory</strong>
+            <span style={{ fontSize: 13, color: "rgba(244, 241, 234, 0.78)" }}>
+              Your browser reset the WebGL context. Tap below to restore the room.
+            </span>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              style={{
+                padding: "10px 16px",
+                borderRadius: 999,
+                border: "none",
+                background: "#f4f1ea",
+                color: "#161412",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Reload room
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 });
 
@@ -372,7 +448,7 @@ function World({ handle, ...props }: SceneProps & { handle: Ref<ShelfHandle> }) 
       <>
         <hemisphereLight args={["#fff6ec", "#2a241c", 0.55]} />
         <directionalLight position={[4, 6, 4]} intensity={1.6} color={"#fff4e8"} />
-        <Environment resolution={128} frames={1} environmentIntensity={0.5}>
+        <Environment resolution={props.mobile ? 64 : 128} frames={1} environmentIntensity={0.5}>
           <Lightformer form="rect" intensity={2.2} position={[0, 2.2, 3]} scale={[6, 2, 1]} color="#fff8f1" />
           <Lightformer form="rect" intensity={1.1} position={[2.4, 1.4, -1]} scale={[2, 2, 1]} color="#ffd0a4" />
         </Environment>
@@ -387,7 +463,7 @@ function World({ handle, ...props }: SceneProps & { handle: Ref<ShelfHandle> }) 
       <directionalLight position={[4.5, 6.5, 4]} intensity={2.35} color={"#fff8f0"} />
       <directionalLight position={[-5, 2.4, 3]} intensity={0.7} color={"#d5e0f4"} />
       <directionalLight position={[0.5, 2.2, -4]} intensity={0.85} color={"#ffd8b4"} />
-      <Environment resolution={128} frames={1} environmentIntensity={0.55}>
+      <Environment resolution={props.mobile ? 64 : 128} frames={1} environmentIntensity={0.55}>
         <Lightformer form="rect" intensity={2.4} position={[0, 2.4, 3]} scale={[8, 3, 1]} color="#fff8f1" />
         <Lightformer form="rect" intensity={1} position={[-4, 1, 1]} scale={[3, 2, 1]} color="#d7e3f8" />
         <Lightformer form="rect" intensity={1.3} position={[3.5, 1.2, -2]} scale={[3, 2.4, 1]} color="#ffc9a2" />

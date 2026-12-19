@@ -1210,7 +1210,8 @@ export function createDeviceModel(THREE) {
     bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     bg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     bg.setIndex(idx); bg.computeVertexNormals();
-    const sunsetTex = createSunsetBackdropTexture(THREE, { width: 2048, height: 1024 });
+    const isMobSunset = typeof window !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth <= 820);
+    const sunsetTex = createSunsetBackdropTexture(THREE, isMobSunset ? { width: 512, height: 256 } : { width: 1024, height: 512 });
     const backdrop = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ map: sunsetTex, side: THREE.DoubleSide, toneMapped: false }));
     group.add(backdrop); backdrop.name = 'window-backdrop'; meshCount++;
     group.userData.windowBackdropMesh = backdrop;

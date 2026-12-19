@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { BOOTH_ID } from "../../../../shared/gear";
 import { enhanceRoomMaterials } from "../procedural-materials.js";
-import { disposeSceneResources } from "../render-hygiene.js";
+import { disposeSceneResources, enforceTextureBudget } from "../render-hygiene.js";
 import { createBooth, type DeviceHandle } from "./booth";
 import { DEVICE_META as klipschMeta, createDeviceModel as createKlipsch } from "./klipsch-promedia-heritage-21.js";
 import { DEVICE_META as korgMeta, createDeviceModel as createKorg } from "./korg-esx-1.js";
@@ -55,6 +55,7 @@ export function calmTextures(root: THREE.Object3D) {
   // Procedural detail pass runs last so its mipmapped normal and roughness
   // maps are not flattened by the calm pass above. Idempotent.
   enhanceRoomMaterials(root);
+  enforceTextureBudget(root);
 }
 
 function sitOnFloor(group: THREE.Object3D) {

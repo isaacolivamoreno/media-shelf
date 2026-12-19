@@ -1,5 +1,6 @@
 import type * as THREE from "three";
 
+export function isMobileDevice(): boolean;
 export function adaptivePixelRatio(options?: { mobile?: boolean }): number;
 export function configureRenderer(
   gl: THREE.WebGLRenderer,
@@ -7,8 +8,12 @@ export function configureRenderer(
 ): number;
 export function configureShadowLight(
   light: THREE.Light,
-  options?: { mapSize?: number; bias?: number; normalBias?: number; radius?: number; extent?: number; near?: number; far?: number },
+  options?: { mapSize?: number; bias?: number; normalBias?: number; radius?: number; extent?: number; near?: number; far?: number; mobile?: boolean },
 ): THREE.Light;
+export function enforceTextureBudget(
+  root: THREE.Object3D | null | undefined,
+  options?: { mobile?: boolean; maxDim?: number },
+): { resized: number; total: number };
 export function disposeSceneResources(
   root: THREE.Object3D | null | undefined,
   options?: { includeShared?: boolean; removeFromParent?: boolean },

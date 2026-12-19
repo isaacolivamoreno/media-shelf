@@ -450,7 +450,8 @@ export function createDeviceModel(THREE) {
   spot.name = 'lamp-spot';
   spot.position.set(0, 0.05, 0);
   spot.castShadow = true;
-  spot.shadow.mapSize.set(1024, 1024);
+  const isMobLamp = typeof window !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth <= 820);
+    spot.shadow.mapSize.set(isMobLamp ? 512 : 1024, isMobLamp ? 512 : 1024);
   spot.shadow.bias = -0.0008;
   shade.add(spot);
   const spotTarget = new THREE.Object3D();

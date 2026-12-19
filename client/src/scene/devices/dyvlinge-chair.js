@@ -585,8 +585,10 @@ export function createVintageAreaRug(THREE, width = 2.0, depth = 2.9) {
   const group = new THREE.Group();
   group.name = 'vintage-area-rug';
   const aspect = depth / width;
-  const texW = 2048;
-  const texH = Math.max(256, Math.min(4096, Math.round(2048 * aspect)));
+  const isMob = typeof window !== "undefined" && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth <= 820);
+  const maxTex = isMob ? 512 : 1024;
+  const texW = Math.min(maxTex, aspect >= 1 ? Math.max(256, Math.round(maxTex / aspect)) : maxTex);
+  const texH = Math.min(maxTex, aspect >= 1 ? maxTex : Math.max(256, Math.round(maxTex * aspect)));
   const canvas = createVintageRugCanvas(texW, texH);
   const map = canvas ? canvasTex(THREE, canvas, { srgb: true }) : null;
   const thick = 0.008;

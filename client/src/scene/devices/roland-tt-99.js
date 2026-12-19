@@ -318,7 +318,7 @@ function plinthTexture(THREE) {
 
 // Slipmat: light grey felt with orange Roland logo left, dark "909" right.
 function slipmatTexture(THREE) {
-  const N = 2048;
+  const N = typeof window !== "undefined" && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth <= 820) ? 512 : 1024;
   const c = canvas(N, N);
   const ctx = c.getContext('2d');
   const R = N / 2;
@@ -354,7 +354,7 @@ function slipmatTexture(THREE) {
 
 // Platter top: aluminium outer lip + black strobe band with dot rows.
 function platterTexture(THREE) {
-  const N = 2048;
+  const N = typeof window !== "undefined" && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth <= 820) ? 512 : 1024;
   const c = canvas(N, N);
   const ctx = c.getContext('2d');
   const R = N / 2;
@@ -426,7 +426,7 @@ function labelTexture(THREE, text, bg, fg, font = '600') {
 // Vinyl record face: near-black PVC with fine concentric micro-grooves, a lead-in
 // band, track gaps, and a crisp procedural centre label in TR-909 colours.
 function recordTexture(THREE) {
-  const N = 2048;
+  const N = typeof window !== "undefined" && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth <= 820) ? 512 : 1024;
   const c = canvas(N, N);
   const ctx = c.getContext('2d');
   const R = N / 2;
