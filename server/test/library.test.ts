@@ -200,3 +200,103 @@ test("rescan without a library folder is rejected", async () => {
     rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test("NAS scanned albums are Digital Audio, separate from vinyl", async () => {
+  const dataDir = mkdtempSync(path.join(tmpdir(), "shelf-digital-"));
+  const music = mkdtempSync(path.join(tmpdir(), "shelf-digital-music-"));
+  mkdirSync(path.join(music, "album"), { recursive: true });
+  writeFileSync(
+    path.join(music, "album", "a.mp3"),
+    id3({ TIT2: "Glory Box", TALB: "Dummy Files", TPE2: "Portishead", TRCK: "1" }),
+  );
+  const { app, close } = await createApp({ dataDir, passcode: "", clientDist: null, musicDir: music });
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    const scanned = await fetch(`${base}/api/nas/rescan`, { method: "POST" });
+    assert.equal(scanned.status, 200);
+    const form = new FormData();
+    form.set("type", "vinyl");
+    form.set("title", "Hand Added LP");
+    const added = await fetch(`${base}/api/media`, { method: "POST", body: form });
+    assert.equal(added.status, 201);
+
+    const listed = await (await fetch(`${base}/api/media`)).json();
+    const album = listed.items.find((item: { title: string }) => item.title === "Dummy Files");
+    assert.equal(album.libraryKind, "album");
+    assert.equal(album.type, "digital");
+    assert.equal(album.format, "Digital Album");
+    assert.equal(album.trackCount, 1);
+
+    const digital = await (await fetch(`${base}/api/media?type=digital`)).json();
+    assert.ok(digital.items.some((item: { id: string }) => item.id === album.id));
+    assert.ok(digital.items.every((item: { type: string }) => item.type === "digital"));
+
+    const vinyl = await (await fetch(`${base}/api/media?type=vinyl`)).json();
+    assert.ok(vinyl.items.some((item: { title: string }) => item.title === "Hand Added LP"));
+    assert.equal(vinyl.items.some((item: { libraryKind: string | null }) => item.libraryKind === "album"), false);
+
+    const tracks = await (await fetch(`${base}/api/music/tracks?mediaId=${album.id}`)).json();
+    assert.equal(tracks.tracks.length, 1);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    close();
+    rmSync(dataDir, { recursive: true, force: true });
+    rmSync(music, { recursive: true, force: true });
+  }
+});
+
+test("opening an older database moves scanned NAS vinyl rows to Digital Audio once", async () => {
+  const dataDir = mkdtempSync(path.join(tmpdir(), "shelf-migrate-"));
+  const music = mkdtempSync(path.join(tmpdir(), "shelf-migrate-music-"));
+  writeFileSync(
+    path.join(music, "a.mp3"),
+    id3({ TIT2: "Roads", TALB: "Dummy Files", TPE2: "Portishead", TRCK: "1" }),
+  );
+  const first = await createApp({ dataDir, passcode: "", clientDist: null, musicDir: music });
+  const server = first.app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  await fetch(`${base}/api/nas/rescan`, { method: "POST" });
+  const form = new FormData();
+  form.set("type", "vinyl");
+  form.set("title", "Hand Added LP");
+  await fetch(`${base}/api/media`, { method: "POST", body: form });
+  await new Promise((resolve) => server.close(resolve));
+  first.close();
+
+  const Database = (await import("better-sqlite3")).default;
+  const file = path.join(dataDir, "shelf.sqlite");
+  const legacy = new Database(file);
+  // Simulate a database written before Digital Audio existed.
+  legacy.prepare("UPDATE media SET type = 'vinyl', format = '12\" LP' WHERE library_kind = 'album'").run();
+  legacy.prepare("DELETE FROM meta WHERE key = 'migrated_nas_digital'").run();
+  legacy.close();
+
+  const second = await createApp({ dataDir, passcode: "", clientDist: null, musicDir: music });
+  second.close();
+  const check = new Database(file);
+  const album = check.prepare("SELECT type, format FROM media WHERE library_kind = 'album'").get() as {
+    type: string;
+    format: string;
+  };
+  assert.equal(album.type, "digital");
+  assert.equal(album.format, "Digital Album");
+  const manual = check.prepare("SELECT type FROM media WHERE title = 'Hand Added LP'").get() as { type: string };
+  assert.equal(manual.type, "vinyl");
+  const samples = check.prepare("SELECT COUNT(*) AS n FROM media WHERE sample = 1 AND type = 'vinyl'").get() as { n: number };
+  assert.equal(samples.n, 1);
+
+  // Runs once: a NAS album that is later changed to vinyl by hand stays vinyl.
+  check.prepare("UPDATE media SET type = 'vinyl' WHERE library_kind = 'album'").run();
+  check.close();
+  const third = await createApp({ dataDir, passcode: "", clientDist: null, musicDir: music });
+  third.close();
+  const again = new Database(file);
+  const kept = again.prepare("SELECT type FROM media WHERE library_kind = 'album'").get() as { type: string };
+  assert.equal(kept.type, "vinyl");
+  again.close();
+  rmSync(dataDir, { recursive: true, force: true });
+  rmSync(music, { recursive: true, force: true });
+});

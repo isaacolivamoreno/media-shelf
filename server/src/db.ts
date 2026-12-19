@@ -149,6 +149,22 @@ export function openDatabase(file: string): ShelfDb {
     `UPDATE media SET notes = REPLACE(notes, 'Roland TT-99', 'Roland 909') WHERE notes LIKE '%TT-99%'`,
   ).run();
   db.prepare(`UPDATE media SET title = REPLACE(title, 'TT-99', '909') WHERE title LIKE '%TT-99%'`).run();
+  // NAS music scans used to shelve albums as vinyl, which mixed them into the
+  // Discogs vinyl collection and the Amoeba crate. Move those scanned albums to
+  // the Digital Audio type once. Discogs and hand-added vinyls have no library_key.
+  if (getMeta(db, "migrated_nas_digital") !== "1") {
+    db.prepare(
+      `UPDATE media SET
+         type = 'digital',
+         format = CASE WHEN format = '12" LP' OR format = '' THEN 'Digital Album' ELSE format END,
+         disc_color = NULL
+       WHERE type = 'vinyl'
+         AND library_key IS NOT NULL
+         AND (library_kind IS NULL OR library_kind = 'album')
+         AND (source IS NULL OR source <> 'discogs')`,
+    ).run();
+    setMeta(db, "migrated_nas_digital", "1");
+  }
   return db;
 }
 

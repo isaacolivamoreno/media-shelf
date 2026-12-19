@@ -705,7 +705,8 @@ function RoomRig({
     control.zoomToCursor = true;
     control.mouseButtons.LEFT = keys.current.has("shift") ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
     const busy = gl.domElement.dataset.roomControl === "1";
-    control.enabled = !busy && !glide.current;
+    // While digging through the Amoeba crate, drags and swipes flip records instead of orbiting.
+    control.enabled = !busy && !glide.current && !crateModeRef.current;
 
     const nonce = shelf?.roomNonce ?? 0;
     if (seen.current !== nonce) {

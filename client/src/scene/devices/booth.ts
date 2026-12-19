@@ -31,7 +31,7 @@ export type DeviceHandle = {
   group: import("three").Group;
   animate: (timeSec: number, isActive: boolean) => void;
   setCrateVinyls?: (vinyls: CrateVinylSpec[], activeIndex: number) => void;
-  animateCrate?: (dt: number, browsing: boolean) => void;
+  animateCrate?: (dt: number, browsing: boolean, cursor?: number) => void;
 };
 
 export type BoothLevels = { a: number; b: number; master: number; bass?: number } | null;
@@ -353,7 +353,7 @@ export function createBooth(T: ThreeNS): BoothModel {
     toggleLamp,
     setDisc,
     setCrateVinyls: (vinyls, activeIndex) => crate.setVinyls(vinyls, activeIndex),
-    animateCrate: (dt, browsing) => crate.animateCrate(dt, browsing),
+    animateCrate: (dt, browsing, cursor) => crate.animateCrate(dt, browsing, cursor),
     animate(timeSec, isActive) {
       room.animate(timeSec, isActive);
       leftDeck.animate(timeSec, isActive);

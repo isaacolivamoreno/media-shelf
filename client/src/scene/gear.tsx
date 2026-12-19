@@ -42,7 +42,7 @@ export function CustomGear({ item, focused }: { item: MediaItem; focused: boolea
 
   useFrame(({ clock }, delta) => {
     built?.animate(clock.elapsedTime, focused);
-    built?.animateCrate?.(delta, Boolean(shelf?.crateMode));
+    built?.animateCrate?.(delta, Boolean(shelf?.crateMode), shelf?.crateScrub.current.cursor);
     if (boothItem && built) {
       const sim = built.group.userData.sim as SimController | undefined;
       if (sim) {

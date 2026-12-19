@@ -25,6 +25,6 @@ export declare function createDeviceModel(three: typeof THREE): {
   group: THREE.Group;
   animate: (timeSec: number, isActive: boolean) => void;
   setVinyls: (vinyls: CrateVinylItem[], activeIndex: number) => void;
-  animateCrate: (dt: number, browsing: boolean) => void;
+  animateCrate: (dt: number, browsing: boolean, cursor?: number) => void;
   meta: typeof DEVICE_META;
 };

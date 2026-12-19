@@ -1,4 +1,4 @@
-export const MEDIA_TYPES = ["vinyl", "cd", "cassette", "movie", "gear", "other"] as const;
+export const MEDIA_TYPES = ["vinyl", "digital", "cd", "cassette", "movie", "gear", "other"] as const;
 
 export type MediaType = (typeof MEDIA_TYPES)[number];
 
@@ -8,6 +8,7 @@ export function isMediaType(value: string): value is MediaType {
 
 export const TYPE_LABEL: Record<MediaType, string> = {
   vinyl: "Vinyl",
+  digital: "Digital Audio",
   cd: "CD",
   cassette: "Cassette",
   movie: "Movie",
@@ -17,6 +18,7 @@ export const TYPE_LABEL: Record<MediaType, string> = {
 
 export const FORMAT_PRESETS: Record<MediaType, string[]> = {
   vinyl: ['12" LP', '12" EP', '7" Single', '10"', "Picture Disc"],
+  digital: ["Digital Album", "FLAC", "MP3", "AAC", "WAV"],
   cd: ["CD", "CD Single", "Mini CD", "SACD"],
   cassette: ["Cassette", "Microcassette"],
   movie: ["DVD", "Blu-ray", "4K Blu-ray", "VHS", "LaserDisc"],
@@ -27,6 +29,7 @@ export const FORMAT_PRESETS: Record<MediaType, string[]> = {
 /** Pixel size of a stored cover, and the frame used for center-crop. */
 export const COVER_FRAME: Record<MediaType, { width: number; height: number }> = {
   vinyl: { width: 1024, height: 1024 },
+  digital: { width: 1024, height: 1024 },
   cd: { width: 1024, height: 1024 },
   cassette: { width: 1024, height: 640 },
   movie: { width: 800, height: 1200 },

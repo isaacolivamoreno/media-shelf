@@ -4,7 +4,7 @@ import { TYPE_LABEL, type DiscogsStatus, type MediaItem, type MediaType } from "
 import { ApiError, api } from "./api";
 import { BoothMixer, type DeckId } from "./audio/mixer";
 import { ShelfScene, type ShelfHandle } from "./scene/ShelfScene";
-import { ShelfContext, type CinemaShot, type RoomView } from "./shelfState";
+import { ShelfContext, type CinemaShot, type CrateScrub, type RoomView } from "./shelfState";
 import { CrateHud } from "./ui/CrateHud";
 import { InfoPanel } from "./ui/InfoPanel";
 import { MediaForm } from "./ui/MediaForm";
@@ -27,6 +27,7 @@ const ROOM_JUMPS: { label: string; short: string; view: RoomView; views: RoomVie
 const FILTERS: { id: "all" | MediaType; label: string }[] = [
   { id: "all", label: "All" },
   { id: "vinyl", label: "Vinyl" },
+  { id: "digital", label: "Digital Audio" },
   { id: "cd", label: "CD" },
   { id: "cassette", label: "Cassette" },
   { id: "movie", label: "Movie" },
@@ -46,9 +47,14 @@ function stageLine(item: MediaItem | undefined, playing: boolean, deck: DeckId):
   if (item.customModelId === "pioneer-djm-600") return "Meters live";
   if (item.customModelId === "klipsch-promedia-heritage-21") return "Woofers pulsing";
   if (item.customModelId === "korg-esx-1") return "Tubes glowing";
+  if (item.type === "digital") return playing ? "Playing from the NAS" : "Digital album ready";
   if (item.type === "cd") return playing ? "Disc spinning" : "CD ready";
   if (item.type === "cassette") return "Reels turning";
   return "On the stage";
+}
+
+function isPlayableType(type: MediaType): boolean {
+  return type === "vinyl" || type === "cd" || type === "digital";
 }
 
 function isVinylsPath(pathname: string): boolean {
@@ -106,6 +112,8 @@ export function App() {
     typeof window !== "undefined" ? isVinylsPath(window.location.pathname) : false,
   );
   const [crateIndex, setCrateIndex] = useState(0);
+  const playCrateRef = useRef<((index: number) => void) | null>(null);
+  const crateScrub = useRef<CrateScrub>({ cursor: 0, target: 0, count: 0, settleAt: 0, dragging: false });
   const [crateSearch, setCrateSearch] = useState("");
   const [discogsStatus, setDiscogsStatus] = useState<DiscogsStatus | null>(null);
   const [discogsSyncing, setDiscogsSyncing] = useState(false);
@@ -242,7 +250,7 @@ export function App() {
   const panelItem = items.find((item) => item.id === stationId) ?? focused;
 
   useEffect(() => {
-    if (!focused || (focused.type !== "vinyl" && focused.type !== "cd")) return;
+    if (!focused || !isPlayableType(focused.type)) return;
     const deck = mixer.focus;
     const current = mixer.decks[deck];
     if (current.playing && current.itemId && current.itemId !== focused.id) return;
@@ -459,23 +467,154 @@ export function App() {
 
   const stepCrate = useCallback(
     (delta: number) => {
-      setCrateIndex((current) => {
-        if (crateVinyls.length === 0) return 0;
-        return (current + delta + crateVinyls.length) % crateVinyls.length;
-      });
+      const scrub = crateScrub.current;
+      if (scrub.count === 0) return;
+      const from = Math.round(scrub.target);
+      scrub.target = Math.max(0, Math.min(scrub.count - 1, from + delta));
+      scrub.settleAt = 0;
+      scrub.dragging = false;
     },
-    [crateVinyls.length],
+    [],
   );
+
+  // Ease the continuous crate cursor toward its target and settle onto a detent.
+  useEffect(() => {
+    crateScrub.current.count = crateVinyls.length;
+    const max = Math.max(0, crateVinyls.length - 1);
+    crateScrub.current.target = Math.max(0, Math.min(max, crateScrub.current.target));
+    if (!crateMode) return;
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const scrub = crateScrub.current;
+      const top = Math.max(0, scrub.count - 1);
+      if (!scrub.dragging && now >= scrub.settleAt) scrub.target = Math.round(scrub.target);
+      scrub.target = Math.max(0, Math.min(top, scrub.target));
+      const k = reduceMotion ? 1 : 1 - Math.exp(-14 * dt);
+      scrub.cursor += (scrub.target - scrub.cursor) * k;
+      if (Math.abs(scrub.target - scrub.cursor) < 0.001) scrub.cursor = scrub.target;
+      const active = Math.max(0, Math.min(top, Math.round(scrub.cursor)));
+      setCrateIndex((current) => (current === active ? current : active));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [crateMode, crateVinyls.length, reduceMotion]);
+
+  const glideCrateTo = useCallback((index: number) => {
+    const scrub = crateScrub.current;
+    const top = Math.max(0, scrub.count - 1);
+    scrub.target = Math.max(0, Math.min(top, index));
+    scrub.settleAt = 0;
+    scrub.dragging = false;
+  }, []);
+
+  // Wheel, trackpad, touch swipe, and drag scrubbing while digging through the crate.
+  useEffect(() => {
+    if (!crateMode || !inRoom) return;
+    const scrub = crateScrub.current;
+    const PX_PER_RECORD = 64;
+    const clampTarget = (value: number) => Math.max(0, Math.min(Math.max(0, scrub.count - 1), value));
+    const inList = (target: EventTarget | null) =>
+      target instanceof HTMLElement && Boolean(target.closest(".crate-list"));
+    const onWheel = (event: WheelEvent) => {
+      if (inList(event.target)) return;
+      if (event.target instanceof HTMLElement && event.target.closest("input, textarea, .modal, .sheet")) return;
+      if (scrub.count <= 1) return;
+      event.preventDefault();
+      const unit = event.deltaMode === 1 ? 18 : event.deltaMode === 2 ? 360 : 1;
+      const raw = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      // Mouse wheel notches move about one record; trackpads move proportionally.
+      const px = raw * unit;
+      const stepPx = Math.abs(px) >= 90 && event.deltaMode === 0 && Number.isInteger(raw) ? Math.sign(px) * PX_PER_RECORD : px;
+      scrub.target = clampTarget(scrub.target + stepPx / PX_PER_RECORD);
+      scrub.settleAt = performance.now() + 140;
+    };
+    let pointer: { id: number; x: number; y: number; axis: "x" | "y" | null; moved: boolean; lastT: number; vel: number } | null = null;
+    const onCanvas = (target: EventTarget | null) => target instanceof HTMLElement && target.tagName === "CANVAS";
+    const onDown = (event: PointerEvent) => {
+      const onHud =
+        event.target instanceof HTMLElement &&
+        Boolean(event.target.closest(".crate-hud")) &&
+        !event.target.closest(".crate-list, button, a, input, textarea");
+      if ((!onCanvas(event.target) && !onHud) || event.button !== 0) return;
+      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, axis: null, moved: false, lastT: performance.now(), vel: 0 };
+    };
+    const onMove = (event: PointerEvent) => {
+      if (!pointer || event.pointerId !== pointer.id) return;
+      const dx = event.clientX - pointer.x;
+      const dy = event.clientY - pointer.y;
+      if (!pointer.axis) {
+        if (Math.hypot(dx, dy) < 7) return;
+        pointer.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+        pointer.moved = true;
+        scrub.dragging = true;
+        scrub.target = scrub.cursor;
+      }
+      const delta = pointer.axis === "x" ? -dx : -dy;
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      const perRecord = event.pointerType === "touch" ? 46 : PX_PER_RECORD;
+      const before = scrub.target;
+      scrub.target = clampTarget(scrub.target + delta / perRecord);
+      const now = performance.now();
+      pointer.vel = (scrub.target - before) / Math.max(8, now - pointer.lastT);
+      pointer.lastT = now;
+      scrub.settleAt = now + 1000;
+    };
+    const onUp = (event: PointerEvent) => {
+      if (!pointer || event.pointerId !== pointer.id) return;
+      const wasDrag = pointer.moved;
+      const vel = performance.now() - pointer.lastT < 80 ? pointer.vel : 0;
+      pointer = null;
+      if (!wasDrag) return;
+      scrub.dragging = false;
+      // Small flick carries a record or two further, then settles on a detent.
+      scrub.target = clampTarget(scrub.target + Math.max(-2, Math.min(2, vel * 140)));
+      scrub.settleAt = performance.now() + 60;
+      suppressClickUntil = performance.now() + 250;
+    };
+    let suppressClickUntil = 0;
+    const onClick = (event: MouseEvent) => {
+      if (performance.now() < suppressClickUntil && onCanvas(event.target)) {
+        event.stopPropagation();
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    window.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("click", onClick, true);
+      scrub.dragging = false;
+    };
+  }, [crateMode, inRoom]);
 
   const selectCrateIndex = useCallback(
     (index: number) => {
-      if (crateVinyls.length === 0) {
+      const scrub = crateScrub.current;
+      if (scrub.count === 0) {
         setCrateIndex(0);
         return;
       }
-      setCrateIndex(Math.max(0, Math.min(crateVinyls.length - 1, index)));
+      // Tapping the record that is already popped up loads it onto the deck.
+      if (index === Math.round(scrub.cursor) && Math.abs(scrub.cursor - index) < 0.2) {
+        playCrateRef.current?.(index);
+        return;
+      }
+      glideCrateTo(index);
     },
-    [crateVinyls.length],
+    [glideCrateTo],
   );
 
   function chooseRoom(view: RoomView) {
@@ -600,9 +739,14 @@ export function App() {
     await mixer.toggle(deck);
   }
 
+  playCrateRef.current = (index: number) => {
+    const item = crateVinyls[index];
+    if (item) void playCrateVinyl(item);
+  };
+
   async function loadDeck(deck: DeckId) {
-    const playable = (item: MediaItem | null | undefined) => item && (item.type === "vinyl" || item.type === "cd");
-    const record = playable(focused) ? focused : items.find((item) => item.id === mixer.decks[deck].itemId && (item.type === "vinyl" || item.type === "cd"));
+    const playable = (item: MediaItem | null | undefined) => item && isPlayableType(item.type);
+    const record = playable(focused) ? focused : items.find((item) => item.id === mixer.decks[deck].itemId && isPlayableType(item.type));
     if (!record) return;
     const tracks = record.libraryKind === "album" ? (await api.tracks(record.id)).tracks : [];
     mixer.load(deck, record, tracks);
@@ -629,6 +773,7 @@ export function App() {
         crateMode,
         crateVinyls,
         crateIndex,
+        crateScrub,
         setRoomView: chooseRoom,
         openCrate,
         enterCrateMode,
@@ -877,6 +1022,8 @@ export function App() {
             search={crateSearch}
             onSearchChange={(val) => {
               setCrateSearch(val);
+              crateScrub.current.cursor = 0;
+              crateScrub.current.target = 0;
               setCrateIndex(0);
             }}
             onSelectIndex={selectCrateIndex}
@@ -1062,7 +1209,7 @@ export function App() {
           }}
           onClose={() => setSimOpen(false)}
         />
-        {(inRoom || focused?.type === "vinyl" || focused?.type === "cd") && !cinema ? (
+        {(inRoom || (focused && isPlayableType(focused.type))) && !cinema ? (
           <MixerHud mixer={mixer} onLoad={(deck) => void loadDeck(deck)} />
         ) : null}
         {cinema && cinema.phase !== "eject" ? (
