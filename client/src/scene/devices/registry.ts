@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { BOOTH_ID } from "../../../../shared/gear";
+import { enhanceRoomMaterials } from "../procedural-materials.js";
+import { disposeSceneResources } from "../render-hygiene.js";
 import { createBooth, type DeviceHandle } from "./booth";
 import { DEVICE_META as klipschMeta, createDeviceModel as createKlipsch } from "./klipsch-promedia-heritage-21.js";
 import { DEVICE_META as korgMeta, createDeviceModel as createKorg } from "./korg-esx-1.js";
@@ -50,6 +52,9 @@ export function calmTextures(root: THREE.Object3D) {
       }
     }
   });
+  // Procedural detail pass runs last so its mipmapped normal and roughness
+  // maps are not flattened by the calm pass above. Idempotent.
+  enhanceRoomMaterials(root);
 }
 
 function sitOnFloor(group: THREE.Object3D) {
@@ -83,20 +88,6 @@ export function createGearModel(THREE: typeof import("three"), modelId: string):
 }
 
 export function disposeTree(root: THREE.Object3D) {
-  const textures = new Set<THREE.Texture>();
-  root.traverse((obj) => {
-    const mesh = obj as THREE.Mesh;
-    mesh.geometry?.dispose();
-    const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
-    if (!material) return;
-    const list = Array.isArray(material) ? material : [material];
-    for (const entry of list) {
-      for (const value of Object.values(entry)) {
-        const tex = value as THREE.Texture | null;
-        if (tex?.isTexture) textures.add(tex);
-      }
-      entry.dispose();
-    }
-  });
-  for (const tex of textures) tex.dispose();
+  // Skips textures tagged shared (procedural cache) so other mounted views keep them.
+  disposeSceneResources(root, { removeFromParent: false });
 }
