@@ -84,3 +84,22 @@ The catalog in `./data` is kept across rebuilds. Do not delete that folder when 
 ## If a share is not mounted
 
 When a bind mount source is missing, Docker creates an empty folder in its place. A rescan that finds no audio or video files in a library that already has scanned items keeps those items and returns a `warning` for that side instead of removing them. A folder that is missing or unreadable is treated the same way. The server log prints the warning, and `/api/health` shows the folder state.
+
+## Discogs vinyl auto-sync
+
+Media Shelf can automatically sync your Discogs vinyl collection (with locally cached cover photos) and display it inside the Amoeba crate at `https://shelf.isaacoliva.io/vinyls`.
+
+1. Sign in to Discogs and open **Settings -> Developers**.
+2. Click **Generate new token** to create a free Personal Access Token.
+3. Add these lines to your UGOS Docker environment (or the `.env` file beside `docker-compose.yml`). Never commit the token to git:
+
+```bash
+DISCOGS_USERNAME=isaacoliva
+DISCOGS_TOKEN=your-personal-access-token
+DISCOGS_SYNC_INTERVAL_MINUTES=360
+```
+
+4. Rebuild and restart the Docker project in UGOS (or run `docker compose up -d --build`).
+
+The server syncs your vinyl collection automatically on startup and every 6 hours by default. Cover images are cached locally under `/app/data/uploads` so the 3D crate loads fast without hotlinking. You can also trigger an immediate sync from the **Sync Discogs** button inside `/vinyls` (protected by `ADMIN_PASSCODE`).
+

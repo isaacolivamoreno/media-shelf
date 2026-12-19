@@ -25,6 +25,7 @@ import {
 import { HttpError, asyncRoute, clip } from "./http.ts";
 import { cleanupStaleImports, ensureUploads, safeStoredName } from "./images.ts";
 import { downloadPublic } from "./remote.ts";
+import { DiscogsSyncManager } from "./discogs.ts";
 import { inspectRoot, listTracks, rescanLibrary, streamMovie, streamTrack } from "./library.ts";
 import { findPreview, streamPreview } from "./preview.ts";
 import {
@@ -77,6 +78,11 @@ export async function createApp(options: {
   clientDist?: string | null;
   musicDir?: string | null;
   moviesDir?: string | null;
+  discogsUsername?: string;
+  discogsToken?: string;
+  discogsSyncIntervalMinutes?: number;
+  discogsFetch?: typeof fetch;
+  discogsAutoSync?: boolean;
 }): Promise<{ app: express.Express; close: () => void }> {
   const passcode = (options.passcode || "").trim();
   const uploads = ensureUploads(options.dataDir);
@@ -90,6 +96,33 @@ export async function createApp(options: {
   cleanupStaleImports(uploads);
   const seeded = await seedIfEmpty(ctx);
   await ensureGearCatalog(ctx);
+
+  const discogs = new DiscogsSyncManager(ctx, {
+    username: options.discogsUsername || "isaacoliva",
+    token: options.discogsToken || "",
+    intervalMinutes: options.discogsSyncIntervalMinutes ?? 360,
+    fetchImpl: options.discogsFetch,
+  });
+
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  if (discogs.isConfigured() && options.discogsAutoSync !== false) {
+    const intervalMinutes = Math.max(5, Number(options.discogsSyncIntervalMinutes || 360));
+    const startupTimer = setTimeout(() => {
+      discogs.sync().catch((err) => {
+        console.error("Discogs startup sync failed:", err instanceof Error ? err.message : err);
+      });
+    }, 1500);
+    startupTimer.unref();
+    timers.push(startupTimer);
+
+    const periodicTimer = setInterval(() => {
+      discogs.sync().catch((err) => {
+        console.error("Discogs scheduled sync failed:", err instanceof Error ? err.message : err);
+      });
+    }, intervalMinutes * 60_000);
+    periodicTimer.unref();
+    timers.push(periodicTimer);
+  }
 
   const app = express();
   app.disable("x-powered-by");
@@ -177,6 +210,18 @@ export async function createApp(options: {
     requireWriter,
     asyncRoute(async (_req, res) => {
       res.json(await rescanLibrary(ctx));
+    }),
+  );
+
+  app.get("/api/discogs/status", (_req, res) => {
+    res.json(discogs.getStatus());
+  });
+
+  app.post(
+    "/api/discogs/sync",
+    requireWriter,
+    asyncRoute(async (_req, res) => {
+      res.json(await discogs.sync());
     }),
   );
 
@@ -456,6 +501,9 @@ export async function createApp(options: {
 
   return {
     app,
-    close: () => db.close(),
+    close: () => {
+      for (const timer of timers) clearTimeout(timer);
+      db.close();
+    },
   };
 }

@@ -166,7 +166,7 @@ export function VinylOnBooth({
     return point;
   }, [built]);
   const drag = useRef<THREE.Object3D | null>(null);
-  const pending = useRef<{ role: string; control: THREE.Object3D; x: number; y: number; pointerId: number; travel: number } | null>(null);
+  const pending = useRef<{ role: string; control: THREE.Object3D; target: THREE.Object3D; x: number; y: number; pointerId: number; travel: number } | null>(null);
   const { camera, gl } = useThree();
 
   useEffect(() => {
@@ -237,7 +237,7 @@ export function VinylOnBooth({
       pending.current = null;
       const travel = Math.max(hit.travel, Math.hypot(event.clientX - hit.x, event.clientY - hit.y));
       if (travel > 6) return;
-      if (state && handleRoomRole(hit.role, state, crateTitles(hit.control))) return;
+      if (state && handleRoomRole(hit.role, state, crateTitles(hit.control), hit.target)) return;
       if (!mixer) return;
       if (hit.role === "lamp") {
         mixer.toggleLamp();
@@ -261,7 +261,13 @@ export function VinylOnBooth({
     };
   }, [camera, gl, mixer, state]);
 
-  useFrame(({ clock }) => {
+  useEffect(() => {
+    if (!built.setCrateVinyls || !state) return;
+    built.setCrateVinyls(state.crateVinyls, state.crateIndex);
+  }, [built, state?.crateVinyls, state?.crateIndex]);
+
+  useFrame(({ clock }, delta) => {
+    built.animateCrate?.(delta, Boolean(state?.crateMode));
     if (!mixer) return;
     const levels = reduceMotion ? null : mixer.sample();
     built.setLamp(mixer.lampOn);
@@ -293,7 +299,7 @@ export function VinylOnBooth({
             if (role === "fader-b") mixer?.setFocus("b");
             return;
           }
-          pending.current = { role, control, x: event.clientX, y: event.clientY, pointerId: event.pointerId, travel: 0 };
+          pending.current = { role, control, target: event.object, x: event.clientX, y: event.clientY, pointerId: event.pointerId, travel: 0 };
         }}
       />
       <group position={[jacketAt.x, jacketAt.y, jacketAt.z]}>

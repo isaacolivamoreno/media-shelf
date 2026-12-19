@@ -1,10 +1,11 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BOOTH_ID } from "../../shared/gear";
-import { TYPE_LABEL, type MediaItem, type MediaType } from "../../shared/types";
+import { TYPE_LABEL, type DiscogsStatus, type MediaItem, type MediaType } from "../../shared/types";
 import { ApiError, api } from "./api";
 import { BoothMixer, type DeckId } from "./audio/mixer";
 import { ShelfScene, type ShelfHandle } from "./scene/ShelfScene";
 import { ShelfContext, type CinemaShot, type RoomView } from "./shelfState";
+import { CrateHud } from "./ui/CrateHud";
 import { InfoPanel } from "./ui/InfoPanel";
 import { MediaForm } from "./ui/MediaForm";
 import { MixerHud } from "./ui/MixerHud";
@@ -35,6 +36,14 @@ function stageLine(item: MediaItem | undefined, playing: boolean, deck: DeckId):
   if (item.type === "cd") return playing ? "Disc spinning" : "CD ready";
   if (item.type === "cassette") return "Reels turning";
   return "On the stage";
+}
+
+function isVinylsPath(pathname: string): boolean {
+  return /^\/vinyls\/?$/i.test(pathname);
+}
+
+function normMatch(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
 function matches(item: MediaItem, query: string): boolean {
@@ -77,11 +86,21 @@ export function App() {
   const [toast, setToast] = useState("");
   const [error, setError] = useState("");
   const [cinema, setCinema] = useState<{ movie: MediaItem; phase: "insert" | "pan" | "screen" | "eject" } | null>(null);
-  const [roomView, setRoomView] = useState<RoomView>("room");
+  const [roomView, setRoomView] = useState<RoomView>(() =>
+    typeof window !== "undefined" && isVinylsPath(window.location.pathname) ? "crate" : "room",
+  );
+  const [crateMode, setCrateMode] = useState<boolean>(() =>
+    typeof window !== "undefined" ? isVinylsPath(window.location.pathname) : false,
+  );
+  const [crateIndex, setCrateIndex] = useState(0);
+  const [crateSearch, setCrateSearch] = useState("");
+  const [discogsStatus, setDiscogsStatus] = useState<DiscogsStatus | null>(null);
+  const [discogsSyncing, setDiscogsSyncing] = useState(false);
+  const pendingDiscogsSync = useRef(false);
   const landed = useRef(false);
+  const prevFocusId = useRef<string | null>(null);
   const [stationId, setStationId] = useState<string | null>(null);
   const [roomNonce, setRoomNonce] = useState(0);
-  const [crateTitles, setCrateTitles] = useState<string[] | null>(null);
   const [discPicker, setDiscPicker] = useState(false);
   const shelfRef = useRef<ShelfHandle>(null);
   const mixerRef = useRef<BoothMixer | null>(null);
@@ -93,10 +112,15 @@ export function App() {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const refresh = useCallback(async () => {
-    const [status, media] = await Promise.all([api.auth(), api.media()]);
+    const [status, media, discogs] = await Promise.all([
+      api.auth(),
+      api.media(),
+      api.discogsStatus().catch(() => null),
+    ]);
     setAuthRequired(status.authRequired);
     setUnlocked(status.unlocked);
     setItems(media.items);
+    if (discogs) setDiscogsStatus(discogs);
   }, []);
 
   useEffect(() => {
@@ -193,15 +217,42 @@ export function App() {
     const booth = items.find((item) => item.customModelId === BOOTH_ID);
     if (!booth) return;
     landed.current = true;
+    prevFocusId.current = booth.id;
     setFocusId(booth.id);
+    if (isVinylsPath(window.location.pathname)) {
+      setCrateMode(true);
+      setRoomView("crate");
+      setRoomNonce((current) => current + 1);
+    }
   }, [items, ready]);
 
   useEffect(() => {
-    setRoomView("room");
+    if (prevFocusId.current === focusId) return;
+    prevFocusId.current = focusId;
+    const onVinyls = typeof window !== "undefined" && isVinylsPath(window.location.pathname);
+    setRoomView(onVinyls ? "crate" : "room");
+    setCrateMode(onVinyls);
     setStationId(null);
-    setCrateTitles(null);
     setDiscPicker(false);
   }, [focusId]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const wantCrate = isVinylsPath(window.location.pathname);
+      const booth = items.find((item) => item.customModelId === BOOTH_ID);
+      if (booth && focusId !== booth.id) {
+        prevFocusId.current = booth.id;
+        setFocusId(booth.id);
+      }
+      setCrateMode(wantCrate);
+      setStationId(null);
+      setDiscPicker(false);
+      setRoomView(wantCrate ? "crate" : "room");
+      setRoomNonce((current) => current + 1);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [focusId, items]);
 
   function upsert(item: MediaItem) {
     setItems((current) => {
@@ -232,9 +283,10 @@ export function App() {
         else if (replacing) setReplacing(null);
         else if (editing) setEditing(null);
         else if (menuOpen) setMenuOpen(false);
-        else if (inRoom) {
+        else if (inRoom && crateMode) {
+          exitCrateMode("room");
+        } else if (inRoom) {
           setStationId(null);
-          setCrateTitles(null);
           setDiscPicker(false);
           chooseRoom("room");
         } else if (focusId) {
@@ -244,6 +296,18 @@ export function App() {
         return;
       }
       if (typing || editing || replacing || passOpen) return;
+      if (inRoom && crateMode) {
+        if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+          event.preventDefault();
+          stepCrate(1);
+          return;
+        }
+        if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+          event.preventDefault();
+          stepCrate(-1);
+          return;
+        }
+      }
       if (inRoom && ["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "w", "a", "s", "d", "W", "A", "S", "D"].includes(event.key)) {
         event.preventDefault();
         return;
@@ -265,7 +329,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [crateTitles, discPicker, editing, focusId, inRoom, items, menuOpen, passOpen, replacing, roomView, stationId, visible]);
+  }, [crateMode, discPicker, editing, focusId, inRoom, items, menuOpen, passOpen, replacing, roomView, stationId, visible]);
 
   const counts = useMemo(() => {
     const map = new Map<string, number>();
@@ -288,18 +352,121 @@ export function App() {
   const disc = cinema && cinema.phase !== "eject" ? 1 : 0;
   const liveDeck = snap.focus;
   const livePlaying = snap.decks[liveDeck].playing;
-  const vinylOnShelf = items.filter((item) => item.type === "vinyl");
+  const vinylOnShelf = useMemo(() => {
+    const vinyls = items.filter((item) => item.type === "vinyl");
+    const nonSample = vinyls.filter((item) => !item.sample);
+    const list = nonSample.length > 0 ? nonSample : vinyls;
+    return list.slice().sort((a, b) => {
+      const aDiscogs = a.source === "discogs" ? 0 : 1;
+      const bDiscogs = b.source === "discogs" ? 0 : 1;
+      if (aDiscogs !== bDiscogs) return aDiscogs - bDiscogs;
+      const artistCmp = (a.creator || "").localeCompare(b.creator || "");
+      if (artistCmp !== 0) return artistCmp;
+      return a.title.localeCompare(b.title);
+    });
+  }, [items]);
+
+  const crateVinyls = useMemo(() => {
+    const q = crateSearch.trim().toLowerCase();
+    if (!q) return vinylOnShelf;
+    return vinylOnShelf.filter((item) => matches(item, q));
+  }, [vinylOnShelf, crateSearch]);
+
+  useEffect(() => {
+    setCrateIndex((current) => {
+      if (crateVinyls.length === 0) return 0;
+      return Math.min(current, crateVinyls.length - 1);
+    });
+  }, [crateVinyls.length]);
+
   const cdsOnShelf = items.filter((item) => item.type === "cd");
 
+  const enterCrateMode = useCallback(() => {
+    const booth = items.find((item) => item.customModelId === BOOTH_ID);
+    if (booth && focusId !== booth.id) {
+      prevFocusId.current = booth.id;
+      setFocusId(booth.id);
+    }
+    setCrateMode(true);
+    setStationId(null);
+    setDiscPicker(false);
+    setRoomView("crate");
+    setRoomNonce((current) => current + 1);
+    if (typeof window !== "undefined" && !isVinylsPath(window.location.pathname)) {
+      window.history.pushState({ view: "vinyls" }, "", "/vinyls");
+    }
+  }, [focusId, items]);
+
+  const exitCrateMode = useCallback((nextView: RoomView = "room") => {
+    setCrateMode(false);
+    setStationId(null);
+    setDiscPicker(false);
+    setRoomView(nextView);
+    setRoomNonce((current) => current + 1);
+    if (typeof window !== "undefined" && isVinylsPath(window.location.pathname)) {
+      window.history.pushState({ view: "room" }, "", "/");
+    }
+  }, []);
+
+  const stepCrate = useCallback(
+    (delta: number) => {
+      setCrateIndex((current) => {
+        if (crateVinyls.length === 0) return 0;
+        return (current + delta + crateVinyls.length) % crateVinyls.length;
+      });
+    },
+    [crateVinyls.length],
+  );
+
+  const selectCrateIndex = useCallback(
+    (index: number) => {
+      if (crateVinyls.length === 0) {
+        setCrateIndex(0);
+        return;
+      }
+      setCrateIndex(Math.max(0, Math.min(crateVinyls.length - 1, index)));
+    },
+    [crateVinyls.length],
+  );
+
   function chooseRoom(view: RoomView) {
+    if (view === "crate") {
+      enterCrateMode();
+      return;
+    }
+    if (crateMode) {
+      exitCrateMode(view);
+      return;
+    }
     setRoomView(view);
     setRoomNonce((current) => current + 1);
     if (view !== "bay" && view !== "rack") setDiscPicker(false);
     if (view === "room") {
       setStationId(null);
-      setCrateTitles(null);
     }
   }
+
+  const runDiscogsSync = useCallback(async () => {
+    if (discogsSyncing) return;
+    setDiscogsSyncing(true);
+    try {
+      const result = await api.discogsSync();
+      await refresh();
+      setToast(
+        `Discogs synced: ${result.total} vinyls (${result.added} added, ${result.updated} updated${result.removed ? `, ${result.removed} removed` : ""}).`,
+      );
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 401) {
+        pendingDiscogsSync.current = true;
+        setPassOpen(true);
+        setError("Unlock the shelf to sync Discogs.");
+      } else {
+        setError(err instanceof ApiError ? err.message : "Discogs sync failed.");
+      }
+    } finally {
+      setDiscogsSyncing(false);
+    }
+  }, [discogsSyncing, refresh]);
 
   function focusStation(role: string) {
     const views: Record<string, RoomView> = {
@@ -335,16 +502,17 @@ export function App() {
     setStationId(item?.id ?? null);
   }
 
-  function openCrate(titles: string[]) {
-    setCrateTitles(titles);
-    setDiscPicker(false);
+  function openCrate(_titles: string[]) {
+    enterCrateMode();
   }
 
   function openDiscs() {
     setDiscPicker(true);
-    setCrateTitles(null);
-    setRoomView("bay");
-    setRoomNonce((current) => current + 1);
+    if (crateMode) exitCrateMode("bay");
+    else {
+      setRoomView("bay");
+      setRoomNonce((current) => current + 1);
+    }
   }
 
   function focusModel(modelId: string) {
@@ -355,12 +523,28 @@ export function App() {
     setFocusId(item.id);
   }
 
-  async function loadVinyl(item: MediaItem) {
-    const tracks = item.libraryKind === "album" ? (await api.tracks(item.id)).tracks : [];
+  async function playCrateVinyl(item: MediaItem) {
     const deck = mixer.focus;
+    const current = mixer.decks[deck];
+    if (current.itemId === item.id) {
+      await mixer.toggle(deck);
+      return;
+    }
+    let trackOwner: MediaItem | undefined = item.libraryKind === "album" ? item : undefined;
+    if (!trackOwner) {
+      const targetTitle = normMatch(item.title);
+      const targetArtist = normMatch(item.creator);
+      trackOwner = items.find(
+        (entry) =>
+          entry.libraryKind === "album" &&
+          normMatch(entry.title) === targetTitle &&
+          (!targetArtist || !entry.creator || normMatch(entry.creator).includes(targetArtist) || targetArtist.includes(normMatch(entry.creator))),
+      );
+    }
+    const tracks = trackOwner ? (await api.tracks(trackOwner.id)).tracks : [];
     mixer.load(deck, item, tracks);
     mixer.setFocus(deck);
-    setCrateTitles(null);
+    await mixer.toggle(deck);
   }
 
   async function loadDeck(deck: DeckId) {
@@ -389,14 +573,20 @@ export function App() {
         disc,
         roomView,
         roomNonce,
+        crateMode,
+        crateVinyls,
+        crateIndex,
         setRoomView: chooseRoom,
         openCrate,
+        enterCrateMode,
+        exitCrateMode,
+        selectCrateIndex,
         openDiscs,
         focusModel,
         focusStation,
       }}
     >
-    <div className="app">
+    <div className={crateMode ? "app is-crate-mode" : "app"}>
       <audio ref={audioA} preload="none" />
       <audio ref={audioB} preload="none" />
       <div className="dots" />
@@ -491,6 +681,15 @@ export function App() {
               >
                 Rescan NAS Music
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  void runDiscogsSync();
+                }}
+              >
+                {discogsSyncing ? "Syncing Discogs..." : "Sync Discogs Vinyls"}
+              </button>
               {authRequired ? (
                 <button
                   type="button"
@@ -572,7 +771,7 @@ export function App() {
               : "Click an item to open it"}
           </span>
         </p>
-        {inRoom ? (
+        {inRoom && !crateMode ? (
           <div className="room-views" role="toolbar" aria-label="Room views">
             <button type="button" className={roomView === "room" ? "on" : ""} onClick={() => chooseRoom("room")}>
               Room
@@ -594,46 +793,26 @@ export function App() {
             </button>
           </div>
         ) : null}
-        {inRoom && crateTitles ? (
-          <div className="room-panel" role="dialog" aria-label="Vinyl crate">
-            <div className="room-panel-head">
-              <strong>Vinyl crate</strong>
-              <button type="button" onClick={() => setCrateTitles(null)}>
-                Close
-              </button>
-            </div>
-            <p>Dig the sleeves, then play an album from the shelf.</p>
-            <div className="room-panel-list">
-              {crateTitles.map((title) => (
-                <button
-                  key={title}
-                  type="button"
-                  onClick={() => {
-                    const match = vinylOnShelf.find((item) => item.title.toLowerCase() === title.toLowerCase());
-                    if (match) {
-                      loadVinyl(match).catch(() => undefined);
-                      return;
-                    }
-                    setToast("That sleeve is in the crate. Choose an album from the shelf to play it.");
-                  }}
-                >
-                  {title}
-                </button>
-              ))}
-            </div>
-            {vinylOnShelf.length > 0 ? (
-              <>
-                <p>On the shelf</p>
-                <div className="room-panel-list">
-                  {vinylOnShelf.map((item) => (
-                    <button key={item.id} type="button" onClick={() => loadVinyl(item).catch(() => undefined)}>
-                      {item.title}
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : null}
-          </div>
+        {inRoom && crateMode ? (
+          <CrateHud
+            vinyls={crateVinyls}
+            totalVinyls={vinylOnShelf.length}
+            activeIndex={crateIndex}
+            search={crateSearch}
+            onSearchChange={(val) => {
+              setCrateSearch(val);
+              setCrateIndex(0);
+            }}
+            onSelectIndex={selectCrateIndex}
+            onStep={stepCrate}
+            onPlay={(item) => void playCrateVinyl(item)}
+            playingId={snap.decks[liveDeck].itemId}
+            isPlaying={livePlaying}
+            discogsStatus={discogsStatus}
+            syncing={discogsSyncing}
+            onSyncDiscogs={() => void runDiscogsSync()}
+            onBackToRoom={() => exitCrateMode("room")}
+          />
         ) : null}
         {inRoom && discPicker ? (
           <div className="room-panel" role="dialog" aria-label="CD rack">
@@ -705,6 +884,7 @@ export function App() {
           />
         ) : null}
       </main>
+      {!crateMode ? (
       <div className="strip" aria-label="Items on the shelf">
         {visible.map((item) => (
           <button
@@ -720,6 +900,7 @@ export function App() {
           </button>
         ))}
       </div>
+      ) : null}
       <ul className="sr">
         {visible.map((item) => (
           <li key={item.id}>
@@ -771,6 +952,10 @@ export function App() {
                   setPassOpen(false);
                   setPasscode("");
                   setToast("Shelf unlocked.");
+                  if (pendingDiscogsSync.current) {
+                    pendingDiscogsSync.current = false;
+                    void runDiscogsSync();
+                  }
                 })
                 .catch((err: unknown) => setError(err instanceof ApiError ? err.message : "Could not unlock."));
             }}

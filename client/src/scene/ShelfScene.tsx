@@ -74,7 +74,7 @@ const ROOM_PRESETS: Record<RoomView, { cam: [number, number, number]; look: [num
   bed: { cam: [0.42, 1.42, 2.05], look: [-0.22, 0.52, 3.54] },
   deck: { cam: [0.05, 1.42, 1.35], look: [0.0, 0.92, 0.04] },
   mixer: { cam: [0.02, 1.38, 1.22], look: [0.0, 0.9, 0.02] },
-  crate: { cam: [-0.42, 1.18, 1.05], look: [-1.52, 0.28, -0.18] },
+  crate: { cam: [-1.36, 0.72, 0.62], look: [-1.52, 0.31, -0.16] },
   rack: { cam: [1.42, 1.28, 1.72], look: [2.84, 0.74, 0.94] },
   shelf: { cam: [-0.48, 0.92, 3.16], look: [-1.96, 0.2, 3.16] },
   tv: { cam: [0.08, 1.48, 1.55], look: [0.0, 1.72, -0.58] },
@@ -556,6 +556,8 @@ function RoomRig({
   const glide = useRef<{ cam: THREE.Vector3; look: THREE.Vector3 } | null>(null);
   const seen = useRef<number | null>(null);
   const placed = useRef(false);
+  const crateModeRef = useRef(false);
+  crateModeRef.current = Boolean(shelf?.crateMode);
 
   useEffect(() => {
     const control = controls.current;

@@ -70,6 +70,10 @@ export interface MediaItem {
   libraryKey: string | null;
   libraryKind: "album" | "movie" | null;
   trackCount: number;
+  source?: string | null;
+  discogsReleaseId?: number | null;
+  label?: string;
+  catalogNumber?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -101,6 +105,27 @@ export interface LibraryScanResult {
   ok: boolean;
   music: LibraryScanSide & { albums: number; tracks: number };
   movies: LibraryScanSide & { movies: number };
+}
+
+export interface DiscogsStatus {
+  configured: boolean;
+  username: string;
+  lastSyncedAt: string | null;
+  vinylCount: number;
+  lastError: string | null;
+  syncing: boolean;
+}
+
+export interface DiscogsSyncResult {
+  ok: boolean;
+  username: string;
+  added: number;
+  updated: number;
+  removed: number;
+  total: number;
+  skippedNonVinyl: number;
+  coversDownloaded: number;
+  lastSyncedAt: string;
 }
 
 export interface AuthStatus {

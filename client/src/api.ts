@@ -1,4 +1,4 @@
-import type { AuthStatus, CoverHit, LibraryScanResult, LibraryTrack, MediaItem, MediaType } from "../../shared/types";
+import type { AuthStatus, CoverHit, DiscogsStatus, DiscogsSyncResult, LibraryScanResult, LibraryTrack, MediaItem, MediaType } from "../../shared/types";
 
 export class ApiError extends Error {
   status: number;
@@ -58,6 +58,8 @@ export const api = {
   restoreSamples: () => request<{ items: MediaItem[] }>("/api/media/samples/restore", { method: "POST" }),
   tracks: (mediaId: string) => request<{ tracks: LibraryTrack[] }>(`/api/music/tracks?mediaId=${encodeURIComponent(mediaId)}`),
   rescanLibrary: () => request<LibraryScanResult>("/api/nas/rescan", { method: "POST" }),
+  discogsStatus: () => request<DiscogsStatus>("/api/discogs/status"),
+  discogsSync: () => request<DiscogsSyncResult>("/api/discogs/sync", { method: "POST" }),
 };
 
 export function proxyThumb(url: string): string {

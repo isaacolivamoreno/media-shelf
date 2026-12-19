@@ -49,9 +49,21 @@ async function main() {
   if (!fs.existsSync(path.join(clientDist, "index.html"))) {
     console.warn(`No built site found at ${clientDist}. Only the API will be served. Run npm run build.`);
   }
+  const discogsUsername = process.env.DISCOGS_USERNAME || "isaacoliva";
+  const discogsToken = process.env.DISCOGS_TOKEN || "";
+  const discogsSyncIntervalMinutes = Number(process.env.DISCOGS_SYNC_INTERVAL_MINUTES || 360);
   let created: Awaited<ReturnType<typeof createApp>>;
   try {
-    created = await createApp({ dataDir, passcode, clientDist, musicDir, moviesDir });
+    created = await createApp({
+      dataDir,
+      passcode,
+      clientDist,
+      musicDir,
+      moviesDir,
+      discogsUsername,
+      discogsToken,
+      discogsSyncIntervalMinutes: Number.isFinite(discogsSyncIntervalMinutes) ? discogsSyncIntervalMinutes : 360,
+    });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     console.error(`Media Shelf could not start: ${detail}`);
