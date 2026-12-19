@@ -83,17 +83,64 @@ function drawRolandLogo(ctx, x, y, h, color) {
   ctx.restore();
 }
 
-// Blocky, wide "909" numerals in the TR-909 style.
-function draw909Text(ctx, text, x, y, size, color, weight = 700) {
+// Blocky, squared-off geometric "909" numerals in the TR-909 style, drawn as
+// custom vector paths (never a system font). Local units: cap height = 1,
+// origin at the centre of the text block, +y down the canvas like normal text.
+function rr909(ctx, x, y, w, h, r) {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  ctx.lineTo(x + rr, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+  ctx.lineTo(x, y + rr);
+  ctx.quadraticCurveTo(x, y, x + rr, y);
+  ctx.closePath();
+}
+function glyph909(ctx, ch, x, y, h) {
+  const w = h * 0.84;
+  const t = h * 0.2; // stroke thickness
+  const ro = h * 0.17; // outer corner radius
+  const ri = h * 0.05; // counter corner radius
+  ctx.beginPath();
+  if (ch === '0') {
+    rr909(ctx, x, y, w, h, ro);
+    rr909(ctx, x + t, y + t, w - 2 * t, h - 2 * t, ri);
+  } else {
+    // 9: squared bowl on top, right stem down to a flat foot with a short upturned left end
+    const bowlB = h * 0.6; // bottom of the bowl
+    rr909(ctx, x, y, w, h, ro);
+    // counter of the bowl
+    rr909(ctx, x + t, y + t, w - 2 * t, bowlB - 2 * t, ri);
+    // open area under the bowl, left of the stem; leaves the foot and a short left hook
+    const hookTop = h * 0.73;
+    ctx.moveTo(x - h * 0.02, bowlB);
+    ctx.lineTo(x + w - t, bowlB);
+    ctx.lineTo(x + w - t, h - t);
+    ctx.lineTo(x + t * 0.9, h - t);
+    ctx.lineTo(x + t * 0.9, hookTop);
+    ctx.lineTo(x - h * 0.02, hookTop);
+    ctx.closePath();
+  }
+  ctx.fill('evenodd');
+}
+// Draws "909" with the text block centred on (cx, cy). size = cap height in px.
+function draw909Numerals(ctx, cx, cy, size, color) {
+  const h = size;
+  const w = h * 0.84;
+  const gap = h * 0.1;
+  const total = w * 3 + gap * 2;
   ctx.save();
   ctx.fillStyle = color;
-  ctx.font = weight + ' ' + size + 'px "Michroma", "Orbitron", "Arial Black", sans-serif';
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  ctx.fillText(text, x, y);
-  const w = ctx.measureText(text).width;
+  let x = cx - total / 2;
+  for (const ch of '909') {
+    glyph909(ctx, ch, x, cy - h / 2, h);
+    x += w + gap;
+  }
   ctx.restore();
-  return w;
+  return total;
 }
 
 function feltNoise(ctx, w, h, alpha, seed = 1) {
@@ -196,12 +243,10 @@ function plinthTexture(THREE) {
   // big vertical "909" on the right, rotated so it reads bottom-to-top
   ctx.save();
   ctx.translate(X(136), Z(40));
-  ctx.rotate(Math.PI / 2);
-  ctx.font = '700 ' + (62 * K) + 'px "Michroma", "Orbitron", "Arial Black", sans-serif';
-  ctx.fillStyle = COL.ink;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('909', 0, 0);
+  // negative quarter turn: the text reads from the front edge toward the back,
+  // so viewed from the front (or rotated upright) it reads "909", never "606".
+  ctx.rotate(-Math.PI / 2);
+  draw909Numerals(ctx, 0, 0, 56 * K, COL.ink);
   ctx.restore();
 
   // pitch scale panel
@@ -299,11 +344,11 @@ function slipmatTexture(THREE) {
   drawRolandLogo(ctx, R - 140 * K, R - 11 * K, 22 * K, COL.orange);
   // small spindle
   // big 909 to the right of centre
-  ctx.font = '700 ' + (44 * K) + 'px "Michroma", "Orbitron", "Arial Black", sans-serif';
-  ctx.fillStyle = COL.ink;
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  ctx.fillText('909', R + 36 * K, R + 1 * K);
+  {
+    const size = 40 * K;
+    const total = size * 0.84 * 3 + size * 0.1 * 2;
+    draw909Numerals(ctx, R + 36 * K + total / 2, R + 1 * K, size, COL.ink);
+  }
   return makeTexture(THREE, c);
 }
 
@@ -430,10 +475,7 @@ function recordTexture(THREE) {
   ctx.lineWidth = 0.5 * K;
   ctx.beginPath(); ctx.arc(R, R, 45.4 * K, 0, Math.PI * 2); ctx.stroke();
   // big 909
-  ctx.fillStyle = '#1f1f21';
-  ctx.font = '700 ' + (19 * K) + 'px "Michroma", "Orbitron", "Arial Black", sans-serif';
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('909', R, R - 25 * K);
+  draw909Numerals(ctx, R, R - 25 * K, 17 * K, '#1f1f21');
   ctx.fillStyle = '#2a2a2c';
   ctx.font = '700 ' + (4.2 * K) + 'px "Arial", "Arimo", sans-serif';
   ctx.fillText('CELEBRATION  33 1/3 RPM', R, R - 13.5 * K);
