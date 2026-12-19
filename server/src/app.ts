@@ -18,8 +18,12 @@ import { allowRate, PROXY_HOSTS, searchCovers } from "./covers.ts";
 import {
   deleteExpiredSessions,
   deleteSession,
+  deleteWishlistClaim,
+  getWishlistClaim,
   hasSession,
   insertSession,
+  insertWishlistClaim,
+  listWishlistClaims,
   openDatabase,
 } from "./db.ts";
 import { HttpError, asyncRoute, clip } from "./http.ts";
@@ -152,6 +156,82 @@ export async function createApp(options: {
     if (unlocked(req)) return next();
     res.status(401).json({ error: "Unlock the shelf to change your collection." });
   }
+
+  // The wishlist on isaacoliva.io claims gifts through this API. Only the
+  // wishlist routes answer cross-origin requests, and only from Isaac's site
+  // (plus local dev servers).
+  function wishlistOriginAllowed(origin: string): boolean {
+    if (origin === "https://isaacoliva.io" || origin === "https://www.isaacoliva.io") return true;
+    return /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(origin);
+  }
+  app.use("/api/wishlist", (req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.vary("Origin");
+    const origin = typeof req.headers.origin === "string" ? req.headers.origin : "";
+    if (origin && wishlistOriginAllowed(origin)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Passcode, X-Undo-Token");
+      res.setHeader("Access-Control-Max-Age", "600");
+    }
+    if (req.method === "OPTIONS") {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
+  const WISHLIST_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+
+  function wishlistId(req: Request): string {
+    const id = String(req.params.id || "");
+    if (!WISHLIST_ID.test(id)) throw new HttpError(400, "That item id is not valid.");
+    return id;
+  }
+
+  app.get("/api/wishlist/claims", (_req, res) => {
+    const claims: Record<string, { claimedAt: string }> = {};
+    for (const row of listWishlistClaims(db)) claims[row.item_id] = { claimedAt: row.claimed_at };
+    res.json({ claims });
+  });
+
+  app.post("/api/wishlist/claims/:id", (req, res) => {
+    const id = wishlistId(req);
+    const undoToken = randomBytes(24).toString("hex");
+    const now = new Date().toISOString();
+    if (insertWishlistClaim(db, id, undoToken, now)) {
+      res.json({ ok: true, alreadyClaimed: false, id, claimedAt: now, undoToken });
+      return;
+    }
+    const existing = getWishlistClaim(db, id);
+    res.json({ ok: true, alreadyClaimed: true, id, claimedAt: existing?.claimed_at ?? now });
+  });
+
+  app.delete("/api/wishlist/claims/:id", (req, res) => {
+    const id = wishlistId(req);
+    const existing = getWishlistClaim(db, id);
+    if (!existing) {
+      res.json({ ok: true, id, claimed: false });
+      return;
+    }
+    const headerToken = req.headers["x-undo-token"];
+    const bodyToken = bodyOf(req).undoToken;
+    const givenToken =
+      typeof headerToken === "string" && headerToken
+        ? headerToken
+        : typeof bodyToken === "string"
+          ? bodyToken
+          : "";
+    const givenPasscode = typeof req.headers["x-passcode"] === "string" ? (req.headers["x-passcode"] as string) : "";
+    const tokenOk = Boolean(givenToken) && safeEqual(givenToken, existing.undo_token);
+    const passcodeOk = Boolean(passcode) && Boolean(givenPasscode) && safeEqual(givenPasscode, passcode);
+    if (!tokenOk && !passcodeOk) {
+      res.status(403).json({ error: "Only the person who claimed this item can unclaim it." });
+      return;
+    }
+    deleteWishlistClaim(db, id);
+    res.json({ ok: true, id, claimed: false });
+  });
 
   app.get("/api/health", (_req, res) => {
     res.setHeader("Cache-Control", "no-store");

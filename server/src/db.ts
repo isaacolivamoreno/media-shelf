@@ -98,6 +98,12 @@ export function openDatabase(file: string): ShelfDb {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS wishlist_claims (
+      item_id TEXT PRIMARY KEY,
+      undo_token TEXT NOT NULL,
+      claimed_at TEXT NOT NULL
+    );
   `);
   const columns = db.prepare("PRAGMA table_info(media)").all() as { name: string }[];
   const names = new Set(columns.map((column) => column.name));
@@ -304,4 +310,34 @@ export function hasSession(db: ShelfDb, tokenHash: string, now: number): boolean
 
 export function deleteSession(db: ShelfDb, tokenHash: string) {
   db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash);
+}
+
+export type WishlistClaimRow = {
+  item_id: string;
+  undo_token: string;
+  claimed_at: string;
+};
+
+export function listWishlistClaims(db: ShelfDb): { item_id: string; claimed_at: string }[] {
+  return db
+    .prepare("SELECT item_id, claimed_at FROM wishlist_claims ORDER BY claimed_at, item_id")
+    .all() as { item_id: string; claimed_at: string }[];
+}
+
+export function getWishlistClaim(db: ShelfDb, itemId: string): WishlistClaimRow | undefined {
+  return db.prepare("SELECT item_id, undo_token, claimed_at FROM wishlist_claims WHERE item_id = ?").get(itemId) as
+    | WishlistClaimRow
+    | undefined;
+}
+
+// Inserts the claim unless the item is already claimed. Returns true when this call created it.
+export function insertWishlistClaim(db: ShelfDb, itemId: string, undoToken: string, claimedAt: string): boolean {
+  const result = db
+    .prepare("INSERT OR IGNORE INTO wishlist_claims (item_id, undo_token, claimed_at) VALUES (?, ?, ?)")
+    .run(itemId, undoToken, claimedAt);
+  return result.changes > 0;
+}
+
+export function deleteWishlistClaim(db: ShelfDb, itemId: string) {
+  db.prepare("DELETE FROM wishlist_claims WHERE item_id = ?").run(itemId);
 }
