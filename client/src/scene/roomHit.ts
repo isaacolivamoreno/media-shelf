@@ -48,7 +48,26 @@ const STATION_ROLES = new Set([
   "vinyl-crate",
 ]);
 
-export function handleRoomRole(role: string, shelf: ShelfState, titles: string[], clickedObject?: Object3D | null): boolean {
+export function deckSideOf(object: Object3D): "a" | "b" | null {
+  let node: Object3D | null = object;
+  while (node) {
+    if (node.userData.deckSide === "a" || node.userData.deckSide === "b") return node.userData.deckSide;
+    node = node.parent;
+  }
+  return null;
+}
+
+export function handleRoomRole(
+  role: string,
+  shelf: ShelfState,
+  titles: string[],
+  deckSide: "a" | "b" | null = null,
+  clickedObject?: Object3D | null
+): boolean {
+  if (role === "roland-909" && deckSide) {
+    shelf.focusStation(deckSide === "a" ? "roland-909-a" : "roland-909-b");
+    return true;
+  }
   if (role === "vinyl-crate") {
     const clickedIdx = clickedObject ? crateVinylIndexOf(clickedObject) : -1;
     if (shelf.crateMode && clickedIdx >= 0) {

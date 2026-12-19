@@ -8,7 +8,7 @@ import { ShelfContext, type RoomView } from "../shelfState";
 import { createBooth } from "./devices/booth";
 import { calmTextures, disposeTree } from "./devices/registry";
 import { adaptivePixelRatio, configureRenderer } from "./render-hygiene.js";
-import { crateTitles, handleRoomRole, roleOf } from "./roomHit";
+import { crateTitles, deckSideOf, handleRoomRole, roleOf } from "./roomHit";
 import { MediaModel } from "./models";
 import { sharedBlob } from "./textures";
 import type { DeckId } from "./vinylBooth";
@@ -81,6 +81,9 @@ const ROOM_PRESETS: Record<RoomView, { cam: [number, number, number]; look: [num
   tv: { cam: [0.08, 1.48, 1.55], look: [0.0, 1.72, -0.58] },
   lamp: { cam: [0.95, 1.42, 1.15], look: [0.74, 1.12, -0.24] },
   korg: { cam: [0.42, 1.32, 1.18], look: [-0.01, 0.9, 0.21] },
+  // Close, angled hover over one Roland 909 deck (left Deck A, right Deck B).
+  deckA: { cam: [-0.5, 1.4, 0.66], look: [-0.5, 0.95, 0.02] },
+  deckB: { cam: [0.46, 1.4, 0.8], look: [0.46, 0.95, 0.155] },
 };
 
 const ROOM_WALL = {
@@ -359,6 +362,8 @@ function World({ handle, ...props }: SceneProps & { handle: Ref<ShelfHandle> }) 
 
   const range = panRange(layout);
   const shelfWidth = Math.max(18, (range.max - range.min) * 2 + 12);
+  const focusedItem = props.focusId ? props.items.find((item) => item.id === props.focusId) : undefined;
+  const inspectingGear = Boolean(focusedItem?.customModelId && !isRoomItem(focusedItem));
 
   if (cinema?.shot) {
     return (
@@ -386,7 +391,7 @@ function World({ handle, ...props }: SceneProps & { handle: Ref<ShelfHandle> }) 
         <Lightformer form="rect" intensity={1.3} position={[3.5, 1.2, -2]} scale={[3, 2.4, 1]} color="#ffc9a2" />
       </Environment>
       {isRoomItem(props.items.find((item) => item.id === props.focusId)) ? (
-        <RoomRig roomAnchor={roomAnchor} reduceMotion={props.reduceMotion} />
+        <RoomRig roomAnchor={roomAnchor} reduceMotion={props.reduceMotion} mobile={props.mobile} />
       ) : null}
       <mesh
         position={[0, 0.55, -1.6]}
@@ -398,11 +403,12 @@ function World({ handle, ...props }: SceneProps & { handle: Ref<ShelfHandle> }) 
         <planeGeometry args={[Math.max(40, shelfWidth), 16]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
-      <mesh position={[0, -0.08, 0.02]}>
+      {/* Hide the shelf plank while an Audio Gear model is being inspected so it floats freely. */}
+      <mesh position={[0, -0.08, 0.02]} visible={!inspectingGear}>
         <boxGeometry args={[shelfWidth, 0.16, 3.1]} />
         <meshStandardMaterial color="#4e453c" roughness={0.62} metalness={0.08} />
       </mesh>
-      <mesh position={[0, 0.005, 1.5]}>
+      <mesh position={[0, 0.005, 1.5]} visible={!inspectingGear}>
         <boxGeometry args={[shelfWidth, 0.018, 0.045]} />
         <meshStandardMaterial color="#c6b394" roughness={0.4} metalness={0.18} />
       </mesh>
@@ -478,13 +484,16 @@ function ShelfItem({
       ready.current = true;
       return;
     }
-    const targetX = focused ? (mobile ? 0 : wide ? -1.25 : -1.05) : shelfX;
-    const targetY = focused ? (mobile ? 0.48 : 0.02) : 0;
+    // Inspected Audio Gear floats centered in mid-air; the shelf plank is hidden while inspecting.
+    const floatGear = focused && gear && !booth;
+    const targetX = floatGear ? 0 : focused ? (mobile ? 0 : wide ? -1.25 : -1.05) : shelfX;
+    const targetY = floatGear ? (mobile ? 0.62 : 0.42) : focused ? (mobile ? 0.48 : 0.02) : 0;
     const targetZ = focused ? 0.55 : booth ? -0.35 : 0;
     const targetS = focused ? (mobile ? 0.98 : wide ? 1.04 : 1.14) : booth ? 0.28 : 1;
     const rot = rotations.current.get(item.id);
-    const destY = focused ? (rot?.y ?? 0.4) : booth ? 0.35 : gear ? 0.18 : 0.42;
-    const destX = focused ? (rot?.x ?? 0.08) : booth ? 0.08 : gear ? 0.04 : 0;
+    // Front controls face the viewer, with only a gentle tilt, for every Audio Gear item.
+    const destY = focused ? (rot?.y ?? 0.4) : booth ? 0.35 : gear ? 0 : 0.42;
+    const destX = focused ? (rot?.x ?? 0.08) : booth ? 0.08 : gear ? 0.06 : 0;
     const lambda = reduceMotion ? 12 : 4.4;
     if (!ready.current) {
       node.position.set(targetX, targetY, targetZ);
@@ -522,7 +531,7 @@ function ShelfItem({
         document.body.style.cursor = "";
       }}
     >
-      {focused && (live || booth) ? null : (
+      {(focused && (live || booth)) || (focused && gear && !booth) ? null : (
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0.08]}>
           <circleGeometry args={[shadowWidth, 28]} />
           <meshBasicMaterial map={sharedBlob()} transparent depthWrite={false} />
@@ -543,9 +552,11 @@ function ShelfItem({
 function RoomRig({
   roomAnchor,
   reduceMotion,
+  mobile,
 }: {
   roomAnchor: MutableRefObject<THREE.Group | null>;
   reduceMotion: boolean;
+  mobile: boolean;
 }) {
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
   const shelf = useContext(ShelfContext);
@@ -691,9 +702,10 @@ function RoomRig({
       makeDefault
       enableDamping
       dampingFactor={0.12}
-      rotateSpeed={0.95}
-      panSpeed={1.05}
-      zoomSpeed={1.1}
+      // Slightly calmer orbit and pinch on phones so one-finger drags and two-finger pinches feel controlled.
+      rotateSpeed={mobile ? 0.7 : 0.95}
+      panSpeed={mobile ? 0.85 : 1.05}
+      zoomSpeed={mobile ? 0.9 : 1.1}
       enablePan
       screenSpacePanning
       minDistance={0.42}
@@ -761,7 +773,7 @@ function CinemaRoom({
         const control = roleOf(event.object);
         const role = control?.userData.role;
         if (!control || typeof role !== "string") return;
-        if (shelf && handleRoomRole(role, shelf, crateTitles(control))) {
+        if (shelf && handleRoomRole(role, shelf, crateTitles(control), deckSideOf(control))) {
           event.stopPropagation();
           return;
         }

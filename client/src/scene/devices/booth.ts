@@ -189,6 +189,8 @@ export function createBooth(T: ThreeNS): BoothModel {
   tag(groovebox.group, "korg-esx-1");
   tag(leftDeck.group, "roland-909");
   tag(rightDeck.group, "roland-909");
+  leftDeck.group.userData.deckSide = "a";
+  rightDeck.group.userData.deckSide = "b";
   tag(mixer.group, "pioneer-djm-600");
   tag(headphones.group, "sony-wh1000xm4");
 

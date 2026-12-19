@@ -10,6 +10,17 @@ import { InfoPanel } from "./ui/InfoPanel";
 import { MediaForm } from "./ui/MediaForm";
 import { MixerHud } from "./ui/MixerHud";
 import { ReplaceCover } from "./ui/ReplaceCover";
+import { ROLE_LABELS, ROOM_HOVER_EVENT, type RoomHoverDetail } from "./ui/roomHover";
+
+const ROOM_JUMPS: { label: string; short: string; view: RoomView; views: RoomView[] }[] = [
+  { label: "Room overview", short: "Room", view: "room", views: ["room"] },
+  { label: "Desk", short: "Desk", view: "desk", views: ["desk", "lamp"] },
+  { label: "Amoeba Crate", short: "Crate", view: "crate", views: ["crate"] },
+  { label: "DJ Setup", short: "DJ Setup", view: "deck", views: ["deck", "mixer", "deckA", "deckB"] },
+  { label: "Shelf", short: "Shelf", view: "shelf", views: ["shelf"] },
+  { label: "CD Rack", short: "CDs", view: "rack", views: ["rack", "bay"] },
+  { label: "Bed", short: "Bed", view: "bed", views: ["bed"] },
+];
 
 const FILTERS: { id: "all" | MediaType; label: string }[] = [
   { id: "all", label: "All" },
@@ -103,6 +114,8 @@ export function App() {
   const [roomNonce, setRoomNonce] = useState(0);
   const [discPicker, setDiscPicker] = useState(false);
   const shelfRef = useRef<ShelfHandle>(null);
+  const [roomHover, setRoomHover] = useState<RoomHoverDetail>(null);
+  const [coarsePointer] = useState(() => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches);
   const mixerRef = useRef<BoothMixer | null>(null);
   if (!mixerRef.current) mixerRef.current = new BoothMixer();
   const mixer = mixerRef.current;
@@ -110,6 +123,16 @@ export function App() {
   const audioA = useRef<HTMLAudioElement>(null);
   const audioB = useRef<HTMLAudioElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const onHover = (event: Event) => setRoomHover((event as CustomEvent<RoomHoverDetail>).detail);
+    window.addEventListener(ROOM_HOVER_EVENT, onHover);
+    return () => window.removeEventListener(ROOM_HOVER_EVENT, onHover);
+  }, []);
+
+  useEffect(() => {
+    setRoomHover(null);
+  }, [roomView, roomNonce, focusId, stationId]);
 
   const refresh = useCallback(async () => {
     const [status, media, discogs] = await Promise.all([
@@ -472,6 +495,8 @@ export function App() {
     const views: Record<string, RoomView> = {
       "dj-desk": "desk",
       "roland-909": "deck",
+      "roland-909-a": "deckA",
+      "roland-909-b": "deckB",
       "pioneer-djm-600": "mixer",
       "vinyl-crate": "crate",
       "cd-rack": "rack",
@@ -487,6 +512,8 @@ export function App() {
     };
     const models: Record<string, string> = {
       "roland-909": "roland-tt-99",
+      "roland-909-a": "roland-tt-99",
+      "roland-909-b": "roland-tt-99",
       "pioneer-djm-600": "pioneer-djm-600",
       "korg-esx-1": "korg-esx-1",
       "marantz-pm6006": "marantz-pm6006",
@@ -586,7 +613,7 @@ export function App() {
         focusStation,
       }}
     >
-    <div className={crateMode ? "app is-crate-mode" : "app"}>
+    <div className={`app${inRoom ? " in-room" : ""}${crateMode ? " is-crate-mode" : ""}`}>
       <audio ref={audioA} preload="none" />
       <audio ref={audioB} preload="none" />
       <div className="dots" />
@@ -766,31 +793,54 @@ export function App() {
           <span>
             {focused
               ? inRoom
-                ? "Drag to orbit, right-drag or Shift-drag to pan, scroll to zoom. WASD or arrows walk the room."
+                ? coarsePointer || mobile
+                  ? "One finger orbits, two fingers pinch to zoom and pan. Use the buttons to jump around."
+                  : "Drag to orbit, right-drag or Shift-drag to pan, scroll to zoom. WASD or arrows walk the room."
                 : "Drag to spin"
               : "Click an item to open it"}
           </span>
         </p>
         {inRoom && !crateMode ? (
-          <div className="room-views" role="toolbar" aria-label="Room views">
-            <button type="button" className={roomView === "room" ? "on" : ""} onClick={() => chooseRoom("room")}>
-              Room
-            </button>
-            <button type="button" className={roomView === "desk" ? "on" : ""} onClick={() => chooseRoom("desk")}>
-              Desk
-            </button>
-            <button type="button" className={roomView === "crate" ? "on" : ""} onClick={() => chooseRoom("crate")}>
-              Vinyl
-            </button>
-            <button type="button" className={roomView === "rack" || roomView === "bay" ? "on" : ""} onClick={() => chooseRoom("rack")}>
-              CD Rack
-            </button>
-            <button type="button" className={roomView === "shelf" ? "on" : ""} onClick={() => chooseRoom("shelf")}>
-              HYLLIS
-            </button>
-            <button type="button" className={roomView === "bed" ? "on" : ""} onClick={() => chooseRoom("bed")}>
-              Bed
-            </button>
+          <div className="room-views" role="toolbar" aria-label="Jump to a spot in the room">
+            {ROOM_JUMPS.map((jump) => {
+              const active = jump.views.includes(roomView);
+              return (
+                <button
+                  key={jump.label}
+                  type="button"
+                  className={active ? "on" : ""}
+                  aria-pressed={active}
+                  aria-label={jump.label}
+                  onClick={() => chooseRoom(jump.view)}
+                >
+                  <span className="jump-full">{jump.label}</span>
+                  <span className="jump-short" aria-hidden="true">
+                    {jump.short}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+        {inRoom && !crateMode && (roomView === "deckA" || roomView === "deckB") && !cinema ? (
+          <button type="button" className="deck-back" onClick={() => chooseRoom("room")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M14.5 6l-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            Back to Room
+          </button>
+        ) : null}
+        {inRoom && !crateMode && roomHover && !coarsePointer && ROLE_LABELS[roomHover.role] && !crateTitles && !discPicker ? (
+          <div
+            className="room-tip"
+            role="tooltip"
+            style={{
+              left: Math.min(roomHover.x + 16, (typeof window !== "undefined" ? window.innerWidth : 1200) - 230),
+              top: roomHover.y + 18,
+            }}
+          >
+            <strong>{ROLE_LABELS[roomHover.role].label}</strong>
+            <span>{ROLE_LABELS[roomHover.role].action}</span>
           </div>
         ) : null}
         {inRoom && crateMode ? (

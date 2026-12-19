@@ -3,7 +3,7 @@ import type { MediaItem } from "../../shared/types";
 import type { BoothMixer } from "./audio/mixer";
 
 export type CinemaShot = "wide" | "player" | "tv";
-export type RoomView = "room" | "desk" | "bay" | "bed" | "deck" | "mixer" | "crate" | "rack" | "shelf" | "tv" | "lamp" | "korg";
+export type RoomView = "room" | "desk" | "bay" | "bed" | "deck" | "mixer" | "crate" | "rack" | "shelf" | "tv" | "lamp" | "korg" | "deckA" | "deckB";
 
 export type ShelfState = {
   mixer: BoothMixer;
