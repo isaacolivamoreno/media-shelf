@@ -806,6 +806,7 @@ function vinylSleeveCanvas(kind) {
 // ------------------------------------------------------------------ main builder
 
 export function createDeviceModel(THREE) {
+  let incenseFx = null;
   const group = new THREE.Group();
   group.name = 'listening-room';
   let meshCount = 0;
@@ -1000,20 +1001,24 @@ export function createDeviceModel(THREE) {
     const power = tvJack(-2.4);
     const powerBelly = new THREE.Vector3((power.x + outlet.x) / 2, Math.min(power.y, outlet.y) - 0.05, BACK_Z + 0.075);
     hangCord([power, powerBelly, outlet], [0.02, 0.018]);
-    const leftEnd = new THREE.Vector3(-0.62, 1.08, BACK_Z + 0.02);
+    // HDMI and audio leads drop from the TV in smooth curves and plug into the wall outlet,
+    // staying close to the wall so they never end in midair or cross the shelves.
     const leftStart = tvJack(-6.5);
     hangCord([
       leftStart,
-      new THREE.Vector3(-0.42, 1.28, BACK_Z + 0.07),
-      leftEnd,
-    ], [0.03, 0.02]);
-    const rightEnd = new THREE.Vector3(0.38, 1.02, BACK_Z + 0.018);
+      new THREE.Vector3(leftStart.x - 0.01, leftStart.y - 0.16, BACK_Z + 0.03),
+      new THREE.Vector3(-0.30, 1.20, BACK_Z + 0.026),
+      new THREE.Vector3(outlet.x - 0.035, outlet.y + 0.06, BACK_Z + 0.022),
+      new THREE.Vector3(outlet.x - 0.03, outlet.y + 0.012, outlet.z),
+    ], [0.03, 0.025, 0.012, 0.004]);
     const rightStart = tvJack(4.2);
     hangCord([
       rightStart,
-      new THREE.Vector3(0.22, 1.22, BACK_Z + 0.08),
-      rightEnd,
-    ], [0.035, 0.022]);
+      new THREE.Vector3(rightStart.x + 0.01, rightStart.y - 0.16, BACK_Z + 0.03),
+      new THREE.Vector3(0.10, 1.18, BACK_Z + 0.026),
+      new THREE.Vector3(outlet.x + 0.035, outlet.y + 0.06, BACK_Z + 0.022),
+      new THREE.Vector3(outlet.x + 0.03, outlet.y + 0.012, outlet.z),
+    ], [0.03, 0.025, 0.012, 0.004]);
   }
 
   // Three separate matte-black floating shelves with wall gaps between them.
@@ -1022,16 +1027,6 @@ export function createDeviceModel(THREE) {
   const leftShelfW = inch(20), leftShelfD = inch(8.4), leftShelfY = 1.16;
   box(leftSpeakerShelf, leftShelfW, inch(1.4), leftShelfD, matBlackMatte, -1.18, leftShelfY, BACK_Z + leftShelfD / 2, 'floating-shelf-left-board');
   const leftTop = leftShelfY + inch(0.7);
-  const shelfBottle = new THREE.Mesh(new THREE.CylinderGeometry(inch(1.15), inch(1.15), inch(7.2), 12), new THREE.MeshStandardMaterial({ color: '#d5e4ea', roughness: 0.18, metalness: 0.05, transparent: true, opacity: 0.72 }));
-  shelfBottle.rotation.z = Math.PI / 2;
-  shelfBottle.position.set(-1.28, leftTop + inch(1.15), BACK_Z + inch(4.2));
-  add(leftSpeakerShelf, shelfBottle, 'left-shelf-bottle', true, false);
-  const orange = new THREE.Mesh(new THREE.CylinderGeometry(inch(1.35), inch(1.35), inch(3.4), 14), new THREE.MeshStandardMaterial({ color: '#f08a1a', roughness: 0.42 }));
-  orange.position.set(-1.08, leftTop + inch(1.7), BACK_Z + inch(3.4));
-  add(leftSpeakerShelf, orange, 'left-shelf-orange', true, false);
-  box(leftSpeakerShelf, inch(4.6), inch(0.45), inch(1.5), matBlack, -1.22, leftTop + inch(0.28), BACK_Z + inch(5.6), 'left-shelf-remote');
-  box(leftSpeakerShelf, inch(2.2), inch(0.7), inch(3.3), new THREE.MeshStandardMaterial({ color: '#1a2744', roughness: 0.45 }), -1.02, leftTop + inch(0.4), BACK_Z + inch(5.4), 'left-shelf-mevius');
-  box(leftSpeakerShelf, inch(2.4), inch(1.1), inch(1.8), matBlackMatte, -1.34, leftTop + inch(0.6), BACK_Z + inch(2.2), 'left-shelf-box');
   group.add(leftSpeakerShelf);
 
   const shelf = new THREE.Group();
@@ -1039,21 +1034,6 @@ export function createDeviceModel(THREE) {
   const shW = inch(34), shH = inch(1.4), shD = inch(8.2), shY = 1.26;
   box(shelf, shW, shH, shD, matBlackMatte, -0.02, shY, BACK_Z + shD / 2, 'floating-shelf-board');
   const shelfTop = shY + shH / 2;
-  box(shelf, inch(4.2), inch(1.3), inch(4.2), new THREE.MeshStandardMaterial({ color: '#0c0d10', roughness: 0.22, metalness: 0.35 }), -0.38, shelfTop + inch(0.65), BACK_Z + inch(3.6), 'center-apple-tv');
-  box(shelf, inch(5.4), inch(1.1), inch(4.6), matBlack, -0.12, shelfTop + inch(0.55), BACK_Z + inch(4.4), 'center-toshiba');
-  const plush = new THREE.Mesh(new THREE.SphereGeometry(inch(1.5), 10, 8), new THREE.MeshStandardMaterial({ color: '#2a2422', roughness: 0.95 }));
-  plush.scale.set(1.3, 0.7, 1);
-  plush.position.set(-0.12, shelfTop + inch(1.7), BACK_Z + inch(4.4));
-  add(shelf, plush, 'center-plush', true, false);
-  const groupFrame = new THREE.Group();
-  box(groupFrame, inch(6.4), inch(5.0), inch(0.55), new THREE.MeshStandardMaterial({ color: '#6a4630', roughness: 0.55 }), 0, inch(2.5), 0, 'group-photo-frame');
-  const groupPic = new THREE.Mesh(new THREE.PlaneGeometry(inch(5.6), inch(4.2)), new THREE.MeshStandardMaterial({ map: toTexture(THREE, groupPhotoCanvas()), roughness: 0.5 }));
-  groupPic.position.set(0, inch(2.5), inch(0.3));
-  add(groupFrame, groupPic, 'group-photo', false, false);
-  groupFrame.position.set(0.28, shelfTop, BACK_Z + inch(3.2));
-  shelf.add(groupFrame);
-  box(shelf, inch(4.6), inch(1.5), inch(3.4), matBlack, 0.42, shelfTop + inch(0.75), BACK_Z + inch(4.6), 'center-black-case');
-  box(shelf, inch(3.6), inch(1.1), inch(2.4), new THREE.MeshStandardMaterial({ color: '#c4232c', roughness: 0.4 }), 0.42, shelfTop + inch(2.05), BACK_Z + inch(4.6), 'center-red-box');
   group.add(shelf);
 
   const rightShelf = new THREE.Group();
@@ -1061,22 +1041,6 @@ export function createDeviceModel(THREE) {
   const rightW = inch(20), rightD = inch(8.4), rightY = 1.16;
   box(rightShelf, rightW, inch(1.4), rightD, matBlackMatte, 1.12, rightY, BACK_Z + rightD / 2, 'floating-shelf-right-board');
   const rightTop = rightY + inch(0.7);
-  box(rightShelf, inch(3.4), inch(1.1), inch(3.4), new THREE.MeshStandardMaterial({ color: '#6b4a32', roughness: 0.7 }), 1.02, rightTop + inch(0.55), BACK_Z + inch(3.2), 'terrarium-base');
-  const tank = new THREE.Mesh(new THREE.BoxGeometry(inch(3.2), inch(4.6), inch(3.2)), new THREE.MeshStandardMaterial({ color: '#e7f2f6', roughness: 0.08, metalness: 0.02, transparent: true, opacity: 0.28 }));
-  tank.position.set(1.02, rightTop + inch(3.4), BACK_Z + inch(3.2));
-  add(rightShelf, tank, 'terrarium-glass', false, false);
-  box(rightShelf, inch(3.0), inch(0.35), inch(3.0), new THREE.MeshStandardMaterial({ color: '#3f7a3a', roughness: 0.85 }), 1.02, rightTop + inch(1.3), BACK_Z + inch(3.2), 'terrarium-moss', false, false);
-  const tree = new THREE.Mesh(new THREE.SphereGeometry(inch(0.7), 8, 6), new THREE.MeshStandardMaterial({ color: '#8d4ea8', roughness: 0.6 }));
-  tree.position.set(1.02, rightTop + inch(2.3), BACK_Z + inch(3.2));
-  add(rightShelf, tree, 'terrarium-tree', false, false);
-  box(rightShelf, inch(3.2), inch(2.4), inch(2.6), matBlackMatte, 1.28, rightTop + inch(1.2), BACK_Z + inch(2.6), 'right-shelf-black-box');
-  const shelfSpray = new THREE.Mesh(new THREE.CylinderGeometry(inch(0.7), inch(0.75), inch(3.6), 12), new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.35 }));
-  shelfSpray.position.set(1.22, rightTop + inch(1.8), BACK_Z + inch(5.2));
-  add(rightShelf, shelfSpray, 'right-shelf-spray', true, false);
-  box(rightShelf, inch(2.1), inch(0.35), inch(2.8), new THREE.MeshStandardMaterial({ color: '#f2efe6', roughness: 0.5 }), 1.36, rightTop + inch(0.22), BACK_Z + inch(5.4), 'right-shelf-seven-stars');
-  const charm = new THREE.Mesh(new THREE.SphereGeometry(inch(0.28), 8, 6), new THREE.MeshStandardMaterial({ color: '#d5d8de', roughness: 0.25, metalness: 0.85 }));
-  charm.position.set(1.42, rightTop + inch(0.3), BACK_Z + inch(4.6));
-  add(rightShelf, charm, 'right-shelf-charm', false, false);
   group.add(rightShelf);
 
   // White wall outlet plate below upper shelf
@@ -1698,13 +1662,16 @@ export function createDeviceModel(THREE) {
   bed.rotation.y = Math.PI; // headboard flush against +Z wall, foot points toward -Z (desk)
   group.add(bed);
 
-  // Long narrow black-bordered vintage patterned runner rug along left (+X) side of bed
+  // Area rug on the left (+X) side of the bed. It runs continuously under the whole
+  // walnut platform bed and sticks out about 0.50 m past the far (-X) bed rail toward the HYLLIS rack.
+  const rugOuterX = bed.position.x + outW / 2 + 0.36 + 0.31; // exposed edge on the left (+X) side
+  const rugFarX = bed.position.x - outW / 2 - 0.50; // about 0.50 m past the far rail toward HYLLIS
   const bedRunner = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.62, 2.15),
+    new THREE.PlaneGeometry(rugOuterX - rugFarX, 2.15),
     new THREE.MeshStandardMaterial({ map: toTexture(THREE, persianRugCanvas(true)), roughness: 0.94 }),
   );
   bedRunner.rotation.x = -Math.PI / 2;
-  bedRunner.position.set(bed.position.x + outW / 2 + 0.36, 0.012, bedZ - 0.05);
+  bedRunner.position.set((rugOuterX + rugFarX) / 2, 0.006, bedZ - 0.05);
   bedRunner.material.polygonOffset = true;
   bedRunner.material.polygonOffsetFactor = -1;
   bedRunner.material.polygonOffsetUnits = -1;
@@ -2008,7 +1975,7 @@ export function createDeviceModel(THREE) {
   const topY = levels[2];
   const midY = levels[1];
 
-  // Top-left: framed photo, navy CAL cap, Rubik's cube behind the cap
+  // Top-left: framed photo and Rubik's cube
   {
     const frame = new THREE.Group();
     box(frame, inch(0.4), inch(5.4), inch(4.3), matInk, 0, inch(2.7), 0, 'shelf-photo-frame');
@@ -2023,24 +1990,6 @@ export function createDeviceModel(THREE) {
     frame.rotation.z = -0.08;
     shelfUnit.add(frame);
 
-    const cap = new THREE.Group();
-    const crown = new THREE.Mesh(new THREE.SphereGeometry(inch(2.15), 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), matNavy);
-    crown.scale.set(1.05, 0.7, 1.15);
-    crown.position.y = inch(0.18);
-    add(cap, crown, 'cal-cap-crown');
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(inch(2.7), inch(2.7), inch(0.16), 24), matNavy);
-    brim.scale.z = 1.25;
-    brim.position.set(inch(0.85), inch(0.1), 0);
-    add(cap, brim, 'cal-cap-brim');
-    const calTex = toTexture(THREE, spineCanvas('#1a2d5c', [
-      { text: 'CAL', color: '#e6c15a', font: '700 92px Georgia, serif', gap: 0 },
-    ]));
-    const cal = new THREE.Mesh(new THREE.PlaneGeometry(inch(2.3), inch(0.85)), new THREE.MeshStandardMaterial({ map: calTex, roughness: 0.55 }));
-    cal.position.set(inch(0.15), inch(1.2), inch(2.35));
-    add(cap, cal, 'cal-cap-mark', false, false);
-    cap.position.set(inch(1.2), topY, leftZ + inch(2.4));
-    cap.rotation.y = 0.5;
-    shelfUnit.add(cap);
 
     const rubik = new THREE.Group();
     const stickers = {
@@ -2161,6 +2110,47 @@ export function createDeviceModel(THREE) {
     ghost.scale.set(1.1, 0.75, 0.9);
     ghost.position.set(-inch(1.15), inch(0.85), inch(0.55));
     add(ash, ghost, 'ashtray-ghost');
+    // Lit incense: grey ash tip just past the glowing orange-red ember
+    const tipLocal = new THREE.Vector3(inch(1.35), inch(2.35), inch(0.2));
+    const stickDir = new THREE.Vector3(Math.sin(0.7), Math.cos(0.7), 0).normalize();
+    const ashTip = new THREE.Mesh(new THREE.CylinderGeometry(inch(0.03), inch(0.037), inch(0.22), 6), new THREE.MeshStandardMaterial({ color: '#b9b4ac', roughness: 0.95 }));
+    ashTip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), stickDir);
+    ashTip.position.copy(tipLocal).addScaledVector(stickDir, inch(0.1));
+    add(ash, ashTip, 'incense-ash-tip', false, false);
+    ember.material = new THREE.MeshStandardMaterial({ color: '#ff5a1a', emissive: '#ff4a10', emissiveIntensity: 2.6, roughness: 0.4, toneMapped: false });
+    const emberCore = new THREE.Mesh(new THREE.SphereGeometry(inch(0.05), 8, 6), new THREE.MeshStandardMaterial({ color: '#ffd08a', emissive: '#ffb050', emissiveIntensity: 3.2, toneMapped: false }));
+    emberCore.position.copy(tipLocal);
+    add(ash, emberCore, 'incense-ember-core', false, false);
+    const emberLight = new THREE.PointLight('#ff6a22', 0.05, inch(9), 2);
+    emberLight.position.copy(tipLocal).addScaledVector(stickDir, inch(0.2));
+    ash.add(emberLight);
+    // Gentle translucent smoke wisps curling upward from the ember
+    const smokeTex = (() => {
+      const c = makeCanvas(64, 64);
+      const g = c.getContext('2d');
+      const grd = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+      grd.addColorStop(0, 'rgba(235,232,228,0.85)');
+      grd.addColorStop(0.45, 'rgba(220,218,214,0.35)');
+      grd.addColorStop(1, 'rgba(210,208,205,0)');
+      g.fillStyle = grd;
+      g.fillRect(0, 0, 64, 64);
+      return toTexture(THREE, c);
+    })();
+    const smoke = new THREE.Group();
+    smoke.name = 'incense-smoke';
+    const smokeStart = tipLocal.clone().addScaledVector(stickDir, inch(0.24));
+    const puffs = [];
+    const PUFFS = 14;
+    for (let i = 0; i < PUFFS; i++) {
+      const m = new THREE.SpriteMaterial({ map: smokeTex, color: '#e6e3df', transparent: true, opacity: 0, depthWrite: false });
+      const sp = new THREE.Sprite(m);
+      smoke.add(sp);
+      puffs.push({ sp, phase: i / PUFFS, curl: i * 1.7 });
+    }
+    smoke.position.copy(smokeStart);
+    ash.add(smoke);
+    incenseFx = { emberMat: ember.material, coreMat: emberCore.material, light: emberLight, puffs };
+
     ash.position.set(bookX + inch(0.4), bookTop, bookZ + inch(0.4));
     shelfUnit.add(ash);
 
@@ -2308,8 +2298,31 @@ export function createDeviceModel(THREE) {
   };
 
   function animate(timeSec, isActive) {
-    const k = isActive ? 1.35 + Math.sin(timeSec * 0.8) * 0.08 : 1.15;
+    const t = timeSec || 0;
+    const k = isActive ? 1.35 + Math.sin(t * 0.8) * 0.08 : 1.15;
     matPotGlow.emissiveIntensity = k;
+    if (incenseFx) {
+      const flicker = 0.5 + 0.3 * Math.sin(t * 7.3) + 0.2 * Math.sin(t * 11.9 + 1.3);
+      incenseFx.emberMat.emissiveIntensity = 2.2 + 0.9 * flicker;
+      incenseFx.coreMat.emissiveIntensity = 2.8 + 1.0 * flicker;
+      incenseFx.light.intensity = 0.035 + 0.025 * flicker;
+      const rise = inch(9.5);
+      for (const p of incenseFx.puffs) {
+        const u = (t * 0.11 + p.phase) % 1; // 0 at the ember, 1 at the top of the wisp
+        const sway = inch(0.9) * u * u;
+        p.sp.position.set(
+          sway * Math.sin(u * 7.5 + t * 0.9 + p.curl) + inch(0.25) * u,
+          u * rise,
+          sway * Math.cos(u * 6.2 + t * 0.7 + p.curl * 0.6),
+        );
+        const size = inch(0.35) + inch(1.9) * u;
+        p.sp.scale.set(size, size * 1.25, 1);
+        const fadeIn = Math.min(1, u / 0.08);
+        const fadeOut = 1 - u;
+        p.sp.material.opacity = 0.34 * fadeIn * fadeOut * fadeOut;
+        p.sp.material.rotation = u * 2.0 + p.curl;
+      }
+    }
   }
 
   return { group, animate };

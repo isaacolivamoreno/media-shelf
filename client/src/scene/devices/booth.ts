@@ -176,11 +176,15 @@ export function createBooth(T: ThreeNS): BoothModel {
   plant(lamp.group, 0.74, deskTop, -0.24, -0.35);
   plant(keys.group, 0.795, deskTop, 0.28, 0);
   plant(remote.group, -0.46, deskTop, 0.33, Math.PI / 2);
-  plant(headphones.group, -0.74, deskTop, 0.29, -0.2);
-  headphones.group.rotation.set(0, -0.25, Math.PI / 2);
+  // Sony WH-1000XM4 lying flat on the walnut desk: tip the upright headset forward so the
+  // headband arch and both cups lie in a plane parallel to the tabletop.
+  plant(headphones.group, -0.745, deskTop, 0.225, 0);
+  // Yaw first, then tip forward a quarter turn, so the headband arch lies flat and the roll stays level.
+  headphones.group.rotation.set(0, -0.35, 0);
+  headphones.group.rotateX(Math.PI / 2);
   headphones.group.updateMatrixWorld(true);
   const phonesBox = boxOf(T, headphones.group);
-  headphones.group.position.y += deskTop - phonesBox.min.y;
+  headphones.group.position.y += deskTop + 0.0008 - phonesBox.min.y;
   plant(groovebox.group, -0.01, deskTop, 0.21, 0);
   tag(groovebox.group, "korg-esx-1");
   tag(leftDeck.group, "roland-909");
@@ -190,13 +194,22 @@ export function createBooth(T: ThreeNS): BoothModel {
 
   const leftBoard = root.getObjectByName("floating-shelf-left-board");
   const upperBoard = root.getObjectByName("floating-shelf-board");
-  if (!leftBoard || !upperBoard) throw new Error("Listening room is missing the floating shelves.");
+  const rightBoard = root.getObjectByName("floating-shelf-right-board");
+  if (!leftBoard || !upperBoard || !rightBoard) throw new Error("Listening room is missing the floating shelves.");
   const leftShelf = boxOf(T, leftBoard);
   const upperShelf = boxOf(T, upperBoard);
+  const rightShelf = boxOf(T, rightBoard);
   const leftCenter = leftShelf.getCenter(new T.Vector3());
   const upperCenter = upperShelf.getCenter(new T.Vector3());
-  plant(satL, -0.78, deskTop, -0.22, 0);
-  plant(satR, upperShelf.max.x - 0.12, upperShelf.max.y, upperCenter.z + 0.06, 0);
+  const rightCenter = rightShelf.getCenter(new T.Vector3());
+  // One Klipsch satellite on each smaller detached desk-wall shelf, facing into the room.
+  // The center (top) shelf stays empty.
+  plant(satL, leftCenter.x, leftShelf.max.y, leftCenter.z, 0);
+  plant(satR, rightCenter.x, rightShelf.max.y, rightCenter.z, 0);
+  root.userData.satelliteShelfSpots = {
+    left: { x: leftCenter.x, topY: leftShelf.max.y, z: leftCenter.z },
+    right: { x: rightCenter.x, topY: rightShelf.max.y, z: rightCenter.z },
+  };
   plant(sub, 0.4, 0, 0.02, 0);
 
   const bays = root.userData.rightShelfBays as ShelfBay[] | undefined;
@@ -310,6 +323,7 @@ export function createBooth(T: ThreeNS): BoothModel {
     adapter,
     leftShelf,
     upperShelf,
+    rightShelf,
     korg: groovebox.group,
   });
 
@@ -342,6 +356,7 @@ export function createBooth(T: ThreeNS): BoothModel {
       lamp.animate(timeSec, isActive);
       stanton.animate(timeSec, isActive);
       boots.animate(timeSec, isActive);
+      groovebox.animate(timeSec, isActive);
     },
     animatePlayback(timeSec, playback) {
       const live = Boolean(playback.levels && (playback.aPlaying || playback.bPlaying));
@@ -354,6 +369,7 @@ export function createBooth(T: ThreeNS): BoothModel {
       lamp.animate(timeSec, live);
       stanton.animate(timeSec, live);
       boots.animate(timeSec, live);
+      groovebox.animate(timeSec, live);
     },
   };
 }
@@ -435,6 +451,7 @@ function layCables(
     adapter: Object3D;
     leftShelf: Box3;
     upperShelf: Box3;
+    rightShelf: Box3;
     korg: Object3D;
   },
 ) {
@@ -526,7 +543,7 @@ function layCables(
     );
   };
   hangSpeaker(parts.satL, parts.leftShelf.min.x - 0.05, subJack.clone().add(new T.Vector3(-0.03, 0.01, 0)));
-  hangSpeaker(parts.satR, parts.upperShelf.max.x + 0.05, subJack.clone().add(new T.Vector3(0.03, -0.012, 0)));
+  hangSpeaker(parts.satR, parts.rightShelf.max.x + 0.05, subJack.clone().add(new T.Vector3(0.03, -0.012, 0)));
 
   const powerFrom = jackAt(T, parts.mixer, 0.84, 0.32, 0.01);
   tube(
@@ -550,12 +567,32 @@ function layCables(
     Math.max(hover, outlet.y) + 0.02,
   );
 
-  const phones = new T.Vector3();
-  parts.adapter.getWorldPosition(phones);
-  const ear = parts.phones.getCenter(new T.Vector3());
-  ear.y = parts.phones.max.y - 0.015;
-  const belly = new T.Vector3((phones.x + ear.x) / 2, parts.deskTop + 0.028, (phones.z + ear.z) / 2 + 0.02);
-  tube(drape(T, [phones, belly, ear], [0.014, 0.01]), 0.004, black, parts.deskTop + 0.22);
+  // Headphone cable: leaves the Sony WH-1000XM4, drops onto the walnut desktop, runs along the
+  // front of the desk past the front edge of the left Roland 909, curves around its front/right
+  // corner, and rises into the DJM-600 headphone jack. It never crosses the turntable body.
+  const jack = new T.Vector3();
+  parts.adapter.getWorldPosition(jack);
+  const radius = 0.004;
+  const restY = parts.deskTop + radius + 0.0006;
+  const leftBox = boxOf(T, parts.left);
+  const mixerBox = boxOf(T, parts.mixer);
+  const hpBox = parts.phones;
+  const frontLimit = parts.top.max.z - 0.035;
+  const laneZ = Math.min(frontLimit, Math.max(leftBox.max.z + 0.045, hpBox.max.z + 0.02));
+  const start = new T.Vector3(
+    (hpBox.min.x + hpBox.max.x) / 2 + 0.03,
+    Math.max(restY, hpBox.min.y + 0.012),
+    Math.min(hpBox.max.z - 0.01, (hpBox.min.z + hpBox.max.z) / 2 + 0.04),
+  );
+  const drop = new T.Vector3(start.x + 0.015, restY, Math.min(laneZ, start.z + 0.06));
+  const laneL = new T.Vector3(Math.min(leftBox.min.x + 0.06, start.x + 0.08), restY, laneZ);
+  const laneR = new T.Vector3(leftBox.max.x - 0.03, restY, laneZ);
+  const corner = new T.Vector3(leftBox.max.x + 0.05, restY, laneZ - 0.035);
+  const side = new T.Vector3(leftBox.max.x + 0.055, restY, Math.max(mixerBox.max.z + 0.03, leftBox.max.z - 0.12));
+  const approach = new T.Vector3(jack.x - 0.03, restY, Math.max(jack.z + 0.05, mixerBox.max.z + 0.025));
+  const rise = new T.Vector3(jack.x - 0.006, (restY + jack.y) / 2 + 0.004, jack.z + 0.018);
+  const path = [start, drop, laneL, laneR, corner, side, approach, rise, jack.clone()];
+  tube(drape(T, path, [0.004, 0.002, 0.001, 0.004, 0.002, 0.001, 0.003, 0.0]), radius, black, jack.y + 0.01);
 }
 
 function ruggedCase(T: ThreeNS) {
