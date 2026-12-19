@@ -7,6 +7,7 @@ import type { MediaItem } from "../../../shared/types";
 import { ShelfContext, type RoomView } from "../shelfState";
 import { createBooth } from "./devices/booth";
 import { calmTextures, disposeTree } from "./devices/registry";
+import { adaptivePixelRatio, configureRenderer } from "./render-hygiene.js";
 import { crateTitles, handleRoomRole, roleOf } from "./roomHit";
 import { MediaModel } from "./models";
 import { sharedBlob } from "./textures";
@@ -149,16 +150,13 @@ function isRoomItem(item: { type: string; customModelId: string | null } | undef
 export const ShelfScene = forwardRef<ShelfHandle, SceneProps>(function ShelfScene(props, ref) {
   return (
     <Canvas
-      dpr={props.mobile ? [1, 1.25] : [1, 1.5]}
+      dpr={props.mobile ? [1, Math.min(1.25, adaptivePixelRatio({ mobile: true }))] : [1, adaptivePixelRatio({ mobile: false })]}
       gl={{ antialias: true, alpha: true, powerPreference: "high-performance", stencil: false, failIfMajorPerformanceCaveat: false }}
       camera={{ position: [0.15, 1.92, 4.35], fov: 52, near: 0.12, far: 80 }}
       performance={{ min: 0.6 }}
       onCreated={({ gl }) => {
         gl.setClearColor(0x000000, 0);
-        gl.outputColorSpace = THREE.SRGBColorSpace;
-        gl.toneMapping = THREE.ACESFilmicToneMapping;
-        gl.toneMappingExposure = 1.08;
-        gl.shadowMap.enabled = false;
+        configureRenderer(gl, { exposure: 1.08, shadows: false });
       }}
     >
       <World {...props} handle={ref} />
