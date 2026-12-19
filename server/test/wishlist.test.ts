@@ -175,3 +175,182 @@ test("wishlist rejects invalid item ids", async () => {
     assert.deepEqual(list.claims, {});
   });
 });
+
+test("wishlist admin endpoints stay locked when ADMIN_PASSCODE is unset", async () => {
+  await withServer("", async (base) => {
+    const calls: [string, string][] = [
+      ["POST", "/api/wishlist/admin/verify"],
+      ["POST", "/api/wishlist/preview"],
+      ["POST", "/api/wishlist/items"],
+      ["DELETE", "/api/wishlist/items/custom-abc"],
+    ];
+    for (const [method, route] of calls) {
+      const headerSets: Record<string, string>[] = [{}, { "X-Passcode": "" }, { "X-Passcode": "anything" }];
+      for (const headers of headerSets) {
+        const res = await fetch(base + route, {
+          method,
+          headers: { "Content-Type": "application/json", ...headers },
+          body: method === "POST" ? JSON.stringify({ url: "https://example.com" }) : undefined,
+        });
+        assert.equal(res.status, 503, `${method} ${route}`);
+        assert.deepEqual(await json(res), {
+          error: "Set ADMIN_PASSCODE in your NAS environment variables to enable wishlist admin mode.",
+        });
+      }
+    }
+    const list = await json<{ items: unknown[] }>(await fetch(`${base}/api/wishlist/items`));
+    assert.deepEqual(list, { items: [] });
+  });
+});
+
+test("wishlist admin verify needs the right passcode", async () => {
+  await withServer("shelf-secret", async (base) => {
+    const missing = await fetch(`${base}/api/wishlist/admin/verify`, { method: "POST" });
+    assert.equal(missing.status, 401);
+    assert.deepEqual(await json(missing), { error: "Incorrect admin passcode." });
+
+    const wrong = await fetch(`${base}/api/wishlist/admin/verify`, { method: "POST", headers: { "X-Passcode": "nope" } });
+    assert.equal(wrong.status, 401);
+
+    const ok = await fetch(`${base}/api/wishlist/admin/verify`, {
+      method: "POST",
+      headers: { "X-Passcode": "shelf-secret", Origin: "https://isaacoliva.io" },
+    });
+    assert.equal(ok.status, 200);
+    assert.deepEqual(await json(ok), { ok: true });
+    assert.equal(ok.headers.get("access-control-allow-origin"), "https://isaacoliva.io");
+
+    for (const [method, route] of [["POST", "/api/wishlist/items"], ["POST", "/api/wishlist/preview"], ["DELETE", "/api/wishlist/items/custom-abc"]] as const) {
+      const res = await fetch(base + route, { method, headers: { "Content-Type": "application/json" }, body: method === "POST" ? "{}" : undefined });
+      assert.equal(res.status, 401, `${method} ${route}`);
+    }
+  });
+});
+
+test("wishlist admin items: create, list newest first, delete with claim", async () => {
+  await withServer("shelf-secret", async (base) => {
+    const admin = { "Content-Type": "application/json", "X-Passcode": "shelf-secret" };
+    const created = await fetch(`${base}/api/wishlist/items`, {
+      method: "POST",
+      headers: admin,
+      body: JSON.stringify({
+        tier: "u50",
+        cat: "coffee",
+        name: "Fellow mug",
+        why: "For iced mochas.",
+        store: "Fellow",
+        price: "$30",
+        url: "https://fellowproducts.com/products/carter-everywhere-mug",
+        imageUrl: "https://fellowproducts.com/mug.jpg",
+        note: "Oatmeal",
+      }),
+    });
+    assert.equal(created.status, 201);
+    const body = await json<{ ok: boolean; item: Record<string, unknown> }>(created);
+    assert.equal(body.ok, true);
+    const id = String(body.item.id);
+    assert.match(id, /^custom-[a-z0-9]+-[0-9a-f]{8}$/);
+    assert.equal(body.item.name, "Fellow mug");
+    assert.equal(body.item.imageUrl, "https://fellowproducts.com/mug.jpg");
+    assert.equal(body.item.idea, false);
+
+    const idea = await fetch(`${base}/api/wishlist/items`, {
+      method: "POST",
+      headers: admin,
+      body: JSON.stringify({ tier: "u25", cat: "home", name: "A candle", why: "Cozy.", idea: true }),
+    });
+    assert.equal(idea.status, 201);
+    const ideaBody = await json<{ item: Record<string, unknown> }>(idea);
+    assert.equal(ideaBody.item.store, "Idea");
+    assert.equal(ideaBody.item.idea, true);
+    assert.equal(ideaBody.item.url, null);
+
+    const list = await json<{ items: Record<string, unknown>[] }>(await fetch(`${base}/api/wishlist/items`));
+    assert.equal(list.items.length, 2);
+    assert.equal(list.items[0]?.id, ideaBody.item.id);
+    assert.equal(list.items[1]?.id, id);
+
+    await fetch(`${base}/api/wishlist/claims/${id}`, { method: "POST" });
+    const del = await fetch(`${base}/api/wishlist/items/${id}`, { method: "DELETE", headers: { "X-Passcode": "shelf-secret" } });
+    assert.equal(del.status, 200);
+    assert.deepEqual(await json(del), { ok: true, id });
+    const after = await json<{ items: Record<string, unknown>[] }>(await fetch(`${base}/api/wishlist/items`));
+    assert.deepEqual(after.items.map((x) => x.id), [ideaBody.item.id]);
+    const claims = await json<{ claims: Record<string, unknown> }>(await fetch(`${base}/api/wishlist/claims`));
+    assert.equal(claims.claims[id], undefined);
+  });
+});
+
+test("wishlist admin rejects invalid tier, category, and links", async () => {
+  await withServer("shelf-secret", async (base) => {
+    const admin = { "Content-Type": "application/json", "X-Passcode": "shelf-secret" };
+    const good = { tier: "u25", cat: "tech", name: "Cable", why: "For travel." };
+    const bad = [
+      { ...good, tier: "u10" },
+      { ...good, tier: "" },
+      { ...good, cat: "games" },
+      { ...good, name: "" },
+      { ...good, why: "" },
+      { ...good, url: "javascript:alert(1)" },
+      { ...good, url: "not a url" },
+      { ...good, imageUrl: "data:image/png;base64,AAAA" },
+      { ...good, imageUrl: "ftp://example.com/a.png" },
+    ];
+    for (const payload of bad) {
+      const res = await fetch(`${base}/api/wishlist/items`, { method: "POST", headers: admin, body: JSON.stringify(payload) });
+      assert.equal(res.status, 400, JSON.stringify(payload));
+    }
+    const list = await json<{ items: unknown[] }>(await fetch(`${base}/api/wishlist/items`));
+    assert.deepEqual(list.items, []);
+  });
+});
+
+test("wishlist preview refuses private and localhost links", async () => {
+  await withServer("shelf-secret", async (base) => {
+    for (const url of [
+      "http://localhost:8080/admin",
+      "http://127.0.0.1/",
+      "http://192.168.1.1/",
+      "http://10.0.0.5/",
+      "http://169.254.169.254/latest/meta-data",
+      "http://[::1]/",
+      "file:///etc/passwd",
+      "http://user:pw@example.com/",
+    ]) {
+      const res = await fetch(`${base}/api/wishlist/preview`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Passcode": "shelf-secret" },
+        body: JSON.stringify({ url }),
+      });
+      assert.equal(res.status, 400, url);
+    }
+  });
+});
+
+test("wishlist preview parser reads OpenGraph, meta price, and JSON-LD", async () => {
+  const { parseProductHtml } = await import("../src/wishlist-preview.ts");
+  const og = parseProductHtml(
+    `<html><head><title>Fallback</title>
+     <meta property="og:title" content="Carter Mug &amp; Lid">
+     <meta property="og:site_name" content="Fellow">
+     <meta property="og:image" content="/img/mug.jpg">
+     <meta property="product:price:amount" content="30.00">
+     <meta property="product:price:currency" content="USD"></head></html>`,
+    "https://fellowproducts.com/products/mug",
+  );
+  assert.deepEqual(og, {
+    name: "Carter Mug & Lid",
+    store: "Fellow",
+    price: "$30",
+    imageUrl: "https://fellowproducts.com/img/mug.jpg",
+    url: "https://fellowproducts.com/products/mug",
+  });
+  const ld = parseProductHtml(
+    `<html><head><title>Shop | Kettle</title><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Product","name":"Kettle","image":["https://cdn.example.com/k.jpg"],"offers":{"@type":"Offer","price":"79.95","priceCurrency":"USD"}}]}</script></head></html>`,
+    "https://www.example.com/kettle",
+  );
+  assert.equal(ld.name, "Kettle");
+  assert.equal(ld.store, "Example");
+  assert.equal(ld.price, "$79.95");
+  assert.equal(ld.imageUrl, "https://cdn.example.com/k.jpg");
+});

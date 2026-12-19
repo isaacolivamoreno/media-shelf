@@ -23,12 +23,17 @@ import {
   hasSession,
   insertSession,
   insertWishlistClaim,
+  insertWishlistItem,
+  deleteWishlistItem,
+  listWishlistItems,
   listWishlistClaims,
+  type WishlistItemRow,
   openDatabase,
 } from "./db.ts";
 import { HttpError, asyncRoute, clip } from "./http.ts";
 import { cleanupStaleImports, ensureUploads, safeStoredName } from "./images.ts";
 import { downloadPublic } from "./remote.ts";
+import { previewWishlistUrl } from "./wishlist-preview.ts";
 import { DiscogsSyncManager } from "./discogs.ts";
 import { inspectRoot, listTracks, rescanLibrary, streamMovie, streamTrack } from "./library.ts";
 import { findPreview, streamPreview } from "./preview.ts";
@@ -231,6 +236,118 @@ export async function createApp(options: {
     }
     deleteWishlistClaim(db, id);
     res.json({ ok: true, id, claimed: false });
+  });
+
+  // Wishlist admin mode for isaacoliva.io/wishlist. Admin writes always need
+  // ADMIN_PASSCODE; when it is not configured, admin mode stays off.
+  function requireWishlistAdmin(req: Request, res: Response): boolean {
+    if (!passcode) {
+      res.status(503).json({ error: "Set ADMIN_PASSCODE in your NAS environment variables to enable wishlist admin mode." });
+      return false;
+    }
+    const given = typeof req.headers["x-passcode"] === "string" ? (req.headers["x-passcode"] as string) : "";
+    if (!given || !safeEqual(given, passcode)) {
+      res.status(401).json({ error: "Incorrect admin passcode." });
+      return false;
+    }
+    return true;
+  }
+
+  const WISHLIST_TIERS = new Set(["u25", "u50", "u100", "o100"]);
+  const WISHLIST_CATS = new Set(["clothes", "tech", "coffee", "home", "exp", "books", "outdoors"]);
+
+  function wishlistItemJson(row: WishlistItemRow) {
+    return {
+      id: row.id,
+      tier: row.tier,
+      name: row.name,
+      store: row.store,
+      price: row.price,
+      url: row.url,
+      imageUrl: row.image_url,
+      cat: row.cat,
+      why: row.why,
+      note: row.note,
+      idea: Boolean(row.idea),
+      createdAt: row.created_at,
+    };
+  }
+
+  function optionalHttpUrl(value: unknown, label: string, max: number): string | null {
+    const text = clip(value, max);
+    if (!text) return null;
+    let parsed: URL;
+    try {
+      parsed = new URL(text);
+    } catch {
+      throw new HttpError(400, `That ${label} is not a valid link.`);
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new HttpError(400, `That ${label} must start with http:// or https://.`);
+    }
+    return parsed.href.length <= max ? parsed.href : text;
+  }
+
+  app.get("/api/wishlist/items", (_req, res) => {
+    res.json({ items: listWishlistItems(db).map(wishlistItemJson) });
+  });
+
+  app.post("/api/wishlist/admin/verify", (req, res) => {
+    if (!requireWishlistAdmin(req, res)) return;
+    res.json({ ok: true });
+  });
+
+  app.post(
+    "/api/wishlist/preview",
+    asyncRoute(async (req, res) => {
+      if (!requireWishlistAdmin(req, res)) return;
+      if (!allowRate("wishlist-preview:" + clientAddress(req), 30, 60_000)) {
+        throw new HttpError(429, "Too many link previews. Wait a moment and try again.");
+      }
+      res.json(await previewWishlistUrl(bodyOf(req).url));
+    }),
+  );
+
+  app.post("/api/wishlist/items", (req, res) => {
+    if (!requireWishlistAdmin(req, res)) return;
+    const body = bodyOf(req);
+    const tier = clip(body.tier, 10);
+    if (!WISHLIST_TIERS.has(tier)) throw new HttpError(400, "Pick a price tier.");
+    const cat = clip(body.cat, 20);
+    if (!WISHLIST_CATS.has(cat)) throw new HttpError(400, "Pick a category.");
+    const name = clip(body.name, 200);
+    if (!name) throw new HttpError(400, "Give the item a name.");
+    const why = clip(body.why, 600);
+    if (!why) throw new HttpError(400, "Add a short note about why you want it.");
+    const idea = body.idea === true || body.idea === 1 || body.idea === "1" || body.idea === "true";
+    const url = optionalHttpUrl(body.url, "product link", 2000);
+    const imageUrl = optionalHttpUrl(body.imageUrl ?? body.image_url, "photo link", 2000);
+    const store = clip(body.store, 80) || (idea || !url ? "Idea" : "");
+    const price = clip(body.price, 40) || null;
+    const note = clip(body.note, 200) || null;
+    const row: WishlistItemRow = {
+      id: `custom-${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`,
+      tier,
+      name,
+      store: store || "Store",
+      price,
+      url,
+      image_url: imageUrl,
+      cat,
+      why,
+      note,
+      idea: idea ? 1 : 0,
+      created_at: new Date().toISOString(),
+    };
+    insertWishlistItem(db, row);
+    res.status(201).json({ ok: true, item: wishlistItemJson(row) });
+  });
+
+  app.delete("/api/wishlist/items/:id", (req, res) => {
+    if (!requireWishlistAdmin(req, res)) return;
+    const id = wishlistId(req);
+    deleteWishlistItem(db, id);
+    res.json({ ok: true, id });
   });
 
   app.get("/api/health", (_req, res) => {

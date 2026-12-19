@@ -104,6 +104,21 @@ export function openDatabase(file: string): ShelfDb {
       undo_token TEXT NOT NULL,
       claimed_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS wishlist_items (
+      id TEXT PRIMARY KEY,
+      tier TEXT NOT NULL,
+      name TEXT NOT NULL,
+      store TEXT NOT NULL,
+      price TEXT,
+      url TEXT,
+      image_url TEXT,
+      cat TEXT NOT NULL,
+      why TEXT NOT NULL,
+      note TEXT,
+      idea INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
   `);
   const columns = db.prepare("PRAGMA table_info(media)").all() as { name: string }[];
   const names = new Set(columns.map((column) => column.name));
@@ -340,4 +355,44 @@ export function insertWishlistClaim(db: ShelfDb, itemId: string, undoToken: stri
 
 export function deleteWishlistClaim(db: ShelfDb, itemId: string) {
   db.prepare("DELETE FROM wishlist_claims WHERE item_id = ?").run(itemId);
+}
+
+export type WishlistItemRow = {
+  id: string;
+  tier: string;
+  name: string;
+  store: string;
+  price: string | null;
+  url: string | null;
+  image_url: string | null;
+  cat: string;
+  why: string;
+  note: string | null;
+  idea: number;
+  created_at: string;
+};
+
+export function listWishlistItems(db: ShelfDb): WishlistItemRow[] {
+  return db
+    .prepare(
+      "SELECT id, tier, name, store, price, url, image_url, cat, why, note, idea, created_at FROM wishlist_items ORDER BY created_at DESC, rowid DESC",
+    )
+    .all() as WishlistItemRow[];
+}
+
+export function insertWishlistItem(db: ShelfDb, row: WishlistItemRow) {
+  db.prepare(
+    `INSERT INTO wishlist_items (id, tier, name, store, price, url, image_url, cat, why, note, idea, created_at)
+     VALUES (@id, @tier, @name, @store, @price, @url, @image_url, @cat, @why, @note, @idea, @created_at)`,
+  ).run(row);
+}
+
+// Deletes an admin-added wishlist item and any claim on it. Returns true when the item existed.
+export function deleteWishlistItem(db: ShelfDb, id: string): boolean {
+  const remove = db.transaction((itemId: string) => {
+    const result = db.prepare("DELETE FROM wishlist_items WHERE id = ?").run(itemId);
+    if (result.changes > 0) db.prepare("DELETE FROM wishlist_claims WHERE item_id = ?").run(itemId);
+    return result.changes > 0;
+  });
+  return remove(id);
 }
