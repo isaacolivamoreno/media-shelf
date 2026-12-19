@@ -60,7 +60,7 @@ export function createDeviceModel(THREE) {
   const chromeSoft = new THREE.MeshStandardMaterial({ color: 0xdfe3e9, metalness: 0.88, roughness: 0.24, envMap: envTex, envMapIntensity: 1.05 });
   const springMat = new THREE.MeshStandardMaterial({ color: 0xe9edf2, metalness: 0.9, roughness: 0.2, envMap: envTex, envMapIntensity: 1.1 });
   const darkSteel = new THREE.MeshStandardMaterial({ color: 0x8d9299, metalness: 0.85, roughness: 0.3, envMap: envTex, envMapIntensity: 0.9 });
-  const innerWhite = new THREE.MeshStandardMaterial({ color: 0xf6f3ec, metalness: 0.0, roughness: 0.45, side: THREE.BackSide });
+  const innerWhite = new THREE.MeshStandardMaterial({ color: 0xf6f3ec, metalness: 0.0, roughness: 0.45, side: THREE.DoubleSide });
   const cordMat = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.85, metalness: 0.0 });
   const dieBlack = new THREE.MeshStandardMaterial({ color: 0x0d0d0f, roughness: 0.28, metalness: 0.05 });
   const pipWhite = new THREE.MeshStandardMaterial({ color: 0xf4f4f2, roughness: 0.4, metalness: 0.0 });
@@ -391,7 +391,9 @@ export function createDeviceModel(THREE) {
   domeGeo.computeVertexNormals();
   { const n = domeGeo.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); const idx = domeGeo.index; if (idx) { for (let i = 0; i < idx.count; i += 3) { const t = idx.getX(i + 1); idx.setX(i + 1, idx.getX(i + 2)); idx.setX(i + 2, t); } idx.needsUpdate = true; } }
   const dome = add(shade, domeGeo, chrome, 'dome-shell');
-  dome.material = chrome;
+  const domeChrome = chrome.clone();
+  domeChrome.side = THREE.DoubleSide; // solid dome from underneath as well as outside
+  dome.material = domeChrome;
   // white reflective inner lining
   const innerProfile = [];
   for (let i = 0; i <= arcSteps; i++) {
@@ -474,8 +476,8 @@ export function createDeviceModel(THREE) {
     [-0.42, 1.19, 0.05],
     [-0.50, 1.27, 0.048],
     [-0.525, 1.34, 0.04],
-    [-0.50, 1.46, 0.02],
-    [-0.485, 1.55, 0.0],
+    // Cord ends at the head joint beside the shade neck. It never continues up through the dome top.
+    [-0.545, 1.30, 0.03],
   ];
   tube(group, cordPts, 0.0052, cordMat, 'braided-cord', 160);
   // cord clip near base

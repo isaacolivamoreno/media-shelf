@@ -360,41 +360,84 @@ function drawFaceplate(THREE) {
 }
 
 // ---------------------------------------------------------------- LCD
-function drawLCD(THREE) {
-  const c = makeCanvas(512, 320);
+function drawLCD(THREE, step = -1, bpmTenths = 1200, target = null) {
+  const c = target || makeCanvas(512, 320);
   const ctx = c.getContext('2d');
+  // Dark red-black display glass with a bright glowing red 7-segment readout
   const g = ctx.createLinearGradient(0, 0, 0, 320);
-  g.addColorStop(0, '#d8dc3a'); g.addColorStop(1, '#c3c72a');
+  g.addColorStop(0, '#1a0304'); g.addColorStop(1, '#0c0102');
   ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 320);
-  const ink = '#2a2e12';
-  ctx.fillStyle = ink;
-  // 7-seg style big text
-  ctx.font = '700 92px "Aldrich", "Arial", sans-serif';
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillText('ESX-1', 22, 100);
-  ctx.font = '700 70px "Aldrich", "Arial", sans-serif';
-  ctx.fillText('A.01', 22, 190);
+  const on = '#ff2a1c';
+  const ghost = 'rgba(255, 50, 30, 0.10)';
+  // seven segments: a top, b upper right, c lower right, d bottom, e lower left, f upper left, g middle
+  const SEG = {
+    '0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgedc', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg',
+    'A': 'abcefg', 'B': 'fedcg', 'P': 'abefg', 'S': 'afgcd', 'E': 'afged', 'X': 'bcefg', '-': 'g', ' ': '',
+  };
+  const seg7 = (ch, x, y, w, h, t) => {
+    const lit = SEG[ch] ?? '';
+    const hh = h / 2;
+    const horiz = (yy) => [[x + t * 0.6, yy], [x + t, yy - t / 2], [x + w - t, yy - t / 2], [x + w - t * 0.6, yy], [x + w - t, yy + t / 2], [x + t, yy + t / 2]];
+    const vert = (xx, y0, y1) => [[xx, y0 + t * 0.6], [xx + t / 2, y0 + t], [xx + t / 2, y1 - t], [xx, y1 - t * 0.6], [xx - t / 2, y1 - t], [xx - t / 2, y0 + t]];
+    const shapes = {
+      a: horiz(y), d: horiz(y + h), g: horiz(y + hh),
+      f: vert(x, y, y + hh), b: vert(x + w, y, y + hh),
+      e: vert(x, y + hh, y + h), c: vert(x + w, y + hh, y + h),
+    };
+    for (const k of 'abcdefg') {
+      ctx.beginPath();
+      shapes[k].forEach(([px2, py2], i) => (i ? ctx.lineTo(px2, py2) : ctx.moveTo(px2, py2)));
+      ctx.closePath();
+      ctx.fillStyle = lit.includes(k) ? on : ghost;
+      if (lit.includes(k)) { ctx.shadowColor = '#ff3a1e'; ctx.shadowBlur = 14; }
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+  };
+  const text7 = (str, x, y, w, h, t, gap) => {
+    let cx = x;
+    for (const ch of str) {
+      seg7(ch, cx + w * 0.08, y, w * 0.84, h, t);
+      cx += w + gap;
+    }
+    return cx;
+  };
+  ctx.save();
+  ctx.transform(1, 0, -0.08, 1, 0, 0); // slight italic slant like real 7-segment digits
+  text7('ESX-1', 30, 22, 62, 92, 11, 8);
+  // pattern number
+  text7('A.01', 30, 150, 58, 86, 10, 8);
+  ctx.fillStyle = on;
+  ctx.shadowColor = '#ff3a1e'; ctx.shadowBlur = 12;
+  ctx.beginPath(); ctx.arc(30 + 62 + 8 + 52, 150 + 80, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  // BPM readout on the right
+  const bpm = (bpmTenths / 10).toFixed(1);
+  const bpmStr = bpm.padStart(5, ' ');
+  text7(bpmStr, 292, 84, 36, 58, 7, 4);
+  ctx.restore();
   // small labels
   ctx.font = '700 22px ' + FONT;
+  ctx.fillStyle = on;
   ctx.fillText('PTN', 300, 44);
+  ctx.fillStyle = 'rgba(255, 60, 40, 0.35)';
   ctx.fillText('SONG', 380, 44);
-  ctx.fillText('TEMPO', 300, 150);
+  ctx.fillStyle = on;
+  ctx.fillText('TEMPO', 292, 74);
   ctx.font = '700 20px ' + FONT;
-  ctx.fillText('SWING', 300, 200);
+  ctx.fillText('BPM', 440, 160);
   // level meters
   for (let r = 0; r < 2; r++) for (let i = 0; i < 10; i++) {
-    ctx.fillStyle = i < 7 - r * 2 ? ink : 'rgba(42,46,18,0.18)';
+    ctx.fillStyle = i < 7 - r * 2 ? on : 'rgba(255,50,30,0.10)';
     ctx.fillRect(300 + i * 19, 228 + r * 18, 14, 12);
   }
-  // bottom step indicators
+  // bottom step indicators, current step bright
   for (let i = 0; i < 16; i++) {
-    ctx.fillStyle = [0, 4, 8, 10, 12].includes(i) ? ink : 'rgba(42,46,18,0.2)';
+    const active = [0, 4, 8, 10, 12].includes(i);
+    ctx.fillStyle = i === step ? '#ffd2c0' : active ? on : 'rgba(255,50,30,0.12)';
     ctx.fillRect(22 + i * 17, 284, 12, 14);
   }
-  // segment ghosts
-  ctx.fillStyle = 'rgba(42,46,18,0.08)';
-  ctx.fillRect(0, 0, 512, 320);
-  return toTexture(THREE, c);
+  return c;
 }
 
 // ---------------------------------------------------------------- small textures
@@ -799,8 +842,9 @@ export function createDeviceModel(THREE) {
   }
 
   // ---------------- display panel LCD
-  const lcdTex = canUseDOM() ? drawLCD(THREE) : null;
-  const lcdMat = new THREE.MeshStandardMaterial({ map: lcdTex, emissive: 0xffffff, emissiveMap: lcdTex, emissiveIntensity: 0.55, color: 0xffffff, roughness: 0.25 });
+  const lcdCanvas = canUseDOM() ? drawLCD(THREE) : null;
+  const lcdTex = lcdCanvas ? toTexture(THREE, lcdCanvas) : null;
+  const lcdMat = new THREE.MeshStandardMaterial({ map: lcdTex, emissive: 0xffffff, emissiveMap: lcdTex, emissiveIntensity: 1.6, color: 0xffffff, roughness: 0.25, toneMapped: false });
   const lcd = new THREE.Mesh(new THREE.PlaneGeometry(ps(66), psz(41)), lcdMat);
   lcd.rotation.x = -Math.PI / 2;
   lcd.position.set(px(80), topY + 0.12 * MM, pz(134.5));
@@ -881,19 +925,24 @@ export function createDeviceModel(THREE) {
     return toTexture(THREE, c);
   };
   const transport = [['erase', 48, 26], ['rec', 80, 26], ['stop', 113, 26], ['play', 158, 44]];
+  const transportMats = [];
+  const partMats = [];
   transport.forEach(([kind, x, w]) => {
     const b = addButton(x, 238.5, w, 25, null, { material: mats.blackBtn, hgt: 3 });
     if (canUseDOM()) {
       const t = iconTex(kind);
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(ps(w) * 0.86, psz(25) * 0.84), new THREE.MeshStandardMaterial({ map: t, roughness: 0.4, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: kind === 'play' ? 0.35 : 0.1 }));
+      const tm = new THREE.MeshStandardMaterial({ map: t, roughness: 0.4, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: kind === 'play' ? 1.2 : 0.45 });
+      transportMats.push({ m: tm, kind });
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(ps(w) * 0.86, psz(25) * 0.84), tm);
       p.rotation.x = -Math.PI / 2;
       p.position.set(px(x), topY + 3.45 * MM, pz(238.5));
       group.add(p);
     }
   });
-  addButton(210, 238.5, 27, 25, 'TAP', { hgt: 3, tex: { size: 50 } });
-  addButton(240, 238.5, 20, 25, ['PART', 'MUTE'], { hgt: 3, tex: { size: 32 } });
-  addButton(265, 238.5, 20, 25, 'SOLO', { hgt: 3, tex: { size: 34 } });
+  for (const [x, w, label, size] of [[210, 27, 'TAP', 50], [240, 20, ['PART', 'MUTE'], 32], [265, 20, 'SOLO', 34]]) {
+    const b = addButton(x, 238.5, w, 25, label, { hgt: 3, emissive: 0xffb060, tex: { size } });
+    partMats.push(b);
+  }
 
   // FX / part edit buttons
   const smallBtn = (x, y, label, w = 26) => addButton(x, y, w, 8.5, label, { material: mats.rubberGrey, hgt: 2.2, tex: { size: 40, w: 256, h: 80 } });
@@ -995,41 +1044,59 @@ export function createDeviceModel(THREE) {
   const pattern = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0]; // which steps are "on" (green when played)
   const redSteps = new Set([3, 11, 14]);
 
+  let lcdStep = -1;
+  let lcdBpm = -1;
   function animate(timeSec, isActive) {
     const t = timeSec || 0;
-    // tube glow breathing
-    const breathe = isActive ? 0.5 + 0.5 * Math.sin(t * 1.6) : 0.0;
+    // Warm amber-orange valve glow, always lit, breathing gently and a bit stronger while playing
+    const breathe = 0.5 + 0.5 * Math.sin(t * 1.6);
     tubeGlowMats.forEach((m) => {
-      if (m.emissiveIntensity !== undefined) m.emissiveIntensity = isActive ? 1.8 + 1.4 * breathe : 0.9;
-      else m.opacity = m.isTubeInner ? (isActive ? 0.7 + 0.28 * breathe : 0.55) : (isActive ? 0.16 + 0.16 * breathe : 0.1);
+      if (m.emissiveIntensity !== undefined) m.emissiveIntensity = (isActive ? 2.6 : 2.1) + 1.1 * breathe;
+      else m.opacity = m.isTubeInner ? 0.72 + 0.22 * breathe : 0.18 + 0.12 * breathe;
     });
-    glowMat.opacity = isActive ? 0.4 + 0.3 * breathe : 0.25;
-    tubeLight.intensity = isActive ? 0.25 + 0.2 * breathe : 0.1;
+    glowMat.opacity = 0.42 + 0.22 * breathe;
+    tubeLight.intensity = (isActive ? 0.55 : 0.42) + 0.15 * breathe;
 
-    // 16-step chase, 120 BPM -> 8 sixteenth notes per second
+    // 16-step chase, 120 BPM -> 8 sixteenth notes per second, running whenever the room is shown
     const pos = t * 8;
     const cur = Math.floor(pos) % 16;
     const frac = pos - Math.floor(pos);
     stepKeys.forEach((k, i) => {
-      let inten = 0.0;
-      let color = 0xff2020;
-      if (isActive) {
-        const on = pattern[i] === 1;
-        color = on && !redSteps.has(i) ? 0x22ee55 : 0xff2020;
-        inten = on ? 0.35 : 0.0;
-        if (i === cur) inten = 1.6 * (1 - frac * 0.6) + (on ? 0.3 : 0);
-        const prev = (cur + 15) % 16;
-        if (i === prev) inten = Math.max(inten, 0.6 * frac);
-      }
+      const on = pattern[i] === 1;
+      // programmed steps glow red or green, the rest glow soft amber, the playhead flashes bright
+      let color = on ? (redSteps.has(i) ? 0xff2020 : 0x22ee55) : 0xffa030;
+      let inten = on ? 0.75 : 0.28;
+      if (i === cur) { inten = 2.4 * (1 - frac * 0.55); color = on ? color : 0xffc060; }
+      const prev = (cur + 15) % 16;
+      if (i === prev) inten = Math.max(inten, 0.9 * frac);
       k.mat.emissive.setHex(color);
-      k.mat.emissiveIntensity = inten * 1.3;
-      if (k.topMat) { k.topMat.emissive.setHex(color); k.topMat.emissiveIntensity = inten * 1.9; }
+      k.mat.emissiveIntensity = inten;
+      if (k.topMat) { k.topMat.emissive.setHex(color); k.topMat.emissiveIntensity = inten * 1.4; }
     });
     patternLeds.forEach(({ m, i, row }) => {
-      const lit = isActive && i === Math.floor(cur / 2) % 8 && row === (cur % 2);
-      m.emissiveIntensity = lit ? 1.8 : 0.12;
+      const lit = i === Math.floor(cur / 2) % 8 && row === (cur % 2);
+      m.emissiveIntensity = lit ? 2.2 : 0.25;
     });
-    lcdMat.emissiveIntensity = isActive ? 0.6 : 0.5;
+    // backlit transport and part buttons: play pulses on the beat, the others glow warmly
+    const beatPulse = 0.5 + 0.5 * Math.cos(t * Math.PI * 4);
+    transportMats.forEach(({ m, kind }) => {
+      m.emissiveIntensity = kind === 'play' ? 1.1 + 0.9 * beatPulse : 0.55;
+    });
+    partMats.forEach((b, i) => {
+      const glow = 0.45 + 0.25 * (0.5 + 0.5 * Math.sin(t * 2.2 + i * 1.3));
+      b.mat.emissiveIntensity = glow;
+      if (b.topMat) b.topMat.emissiveIntensity = glow * 1.3;
+    });
+    beatLed.material.emissiveIntensity = cur % 4 === 0 ? 2.4 * (1 - frac * 0.7) : 0.5;
+    // bright red 7-segment display, refreshed when the step or tempo readout changes
+    const bpmTenths = 1200 + Math.round(Math.sin(t * 0.35) * 2);
+    if (lcdCanvas && (cur !== lcdStep || bpmTenths !== lcdBpm)) {
+      lcdStep = cur;
+      lcdBpm = bpmTenths;
+      drawLCD(null, cur, bpmTenths, lcdCanvas);
+      lcdTex.needsUpdate = true;
+    }
+    lcdMat.emissiveIntensity = 1.7 + 0.15 * breathe;
   }
   animate(0, false);
 
