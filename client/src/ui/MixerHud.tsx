@@ -18,7 +18,14 @@ export function MixerHud({ mixer, onLoad }: { mixer: BoothMixer; onLoad: (deck: 
         <button type="button" onClick={() => void mixer.prev(deck)} aria-label="Previous track">
           Prev
         </button>
-        <button type="button" className="primary" onClick={() => void mixer.toggle(deck)}>
+        <button
+          type="button"
+          className="primary"
+          onClick={() => {
+            mixer.unlock();
+            void mixer.toggle(deck);
+          }}
+        >
           {state.playing ? "Pause" : "Play"}
         </button>
         <button type="button" onClick={() => void mixer.next(deck)} aria-label="Next track">
@@ -95,7 +102,9 @@ export function MixerHud({ mixer, onLoad }: { mixer: BoothMixer; onLoad: (deck: 
           ))}
         </ol>
       ) : (
-        <p className="mixer-note">{state.itemId ? state.title : "Load a record onto this deck."}</p>
+        <p className="mixer-note">
+          {state.source === "preview" ? "Preview" : state.source === "demo" ? "Demo loop" : state.itemId ? state.title : "Load a record onto this deck."}
+        </p>
       )}
     </section>
   );

@@ -32,7 +32,7 @@ function stageLine(item: MediaItem | undefined, playing: boolean, deck: DeckId):
   if (item.customModelId === "pioneer-djm-600") return "Meters live";
   if (item.customModelId === "klipsch-promedia-heritage-21") return "Woofers pulsing";
   if (item.customModelId === "korg-esx-1") return "Tubes glowing";
-  if (item.type === "cd") return "Disc spinning";
+  if (item.type === "cd") return playing ? "Disc spinning" : "CD ready";
   if (item.type === "cassette") return "Reels turning";
   return "On the stage";
 }
@@ -77,7 +77,9 @@ export function App() {
   const [toast, setToast] = useState("");
   const [error, setError] = useState("");
   const [cinema, setCinema] = useState<{ movie: MediaItem; phase: "insert" | "pan" | "screen" | "eject" } | null>(null);
-  const [roomView, setRoomView] = useState<RoomView>("desk");
+  const [roomView, setRoomView] = useState<RoomView>("room");
+  const landed = useRef(false);
+  const [stationId, setStationId] = useState<string | null>(null);
   const [roomNonce, setRoomNonce] = useState(0);
   const [crateTitles, setCrateTitles] = useState<string[] | null>(null);
   const [discPicker, setDiscPicker] = useState(false);
@@ -163,9 +165,11 @@ export function App() {
 
   const focused = visible.find((item) => item.id === focusId) ?? null;
   const hovered = visible.find((item) => item.id === hoverId) ?? null;
+  const inRoom = Boolean(focused && (focused.type === "vinyl" || focused.customModelId === BOOTH_ID) && !cinema);
+  const panelItem = items.find((item) => item.id === stationId) ?? focused;
 
   useEffect(() => {
-    if (!focused || focused.type !== "vinyl") return;
+    if (!focused || (focused.type !== "vinyl" && focused.type !== "cd")) return;
     const deck = mixer.focus;
     const current = mixer.decks[deck];
     if (current.playing && current.itemId && current.itemId !== focused.id) return;
@@ -185,7 +189,16 @@ export function App() {
   }, [visible, focusId]);
 
   useEffect(() => {
-    setRoomView("desk");
+    if (landed.current || !ready) return;
+    const booth = items.find((item) => item.customModelId === BOOTH_ID);
+    if (!booth) return;
+    landed.current = true;
+    setFocusId(booth.id);
+  }, [items, ready]);
+
+  useEffect(() => {
+    setRoomView("room");
+    setStationId(null);
     setCrateTitles(null);
     setDiscPicker(false);
   }, [focusId]);
@@ -219,10 +232,22 @@ export function App() {
         else if (replacing) setReplacing(null);
         else if (editing) setEditing(null);
         else if (menuOpen) setMenuOpen(false);
-        else if (focusId) setFocusId(null);
+        else if (inRoom) {
+          setStationId(null);
+          setCrateTitles(null);
+          setDiscPicker(false);
+          chooseRoom("room");
+        } else if (focusId) {
+          const booth = items.find((item) => item.customModelId === BOOTH_ID);
+          setFocusId(booth?.id ?? null);
+        }
         return;
       }
       if (typing || editing || replacing || passOpen) return;
+      if (inRoom && ["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown", "w", "a", "s", "d", "W", "A", "S", "D"].includes(event.key)) {
+        event.preventDefault();
+        return;
+      }
       if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
         event.preventDefault();
         const direction = event.key === "ArrowRight" ? 1 : -1;
@@ -240,7 +265,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [editing, focusId, menuOpen, passOpen, replacing, visible]);
+  }, [crateTitles, discPicker, editing, focusId, inRoom, items, menuOpen, passOpen, replacing, roomView, stationId, visible]);
 
   const counts = useMemo(() => {
     const map = new Map<string, number>();
@@ -263,14 +288,51 @@ export function App() {
   const disc = cinema && cinema.phase !== "eject" ? 1 : 0;
   const liveDeck = snap.focus;
   const livePlaying = snap.decks[liveDeck].playing;
-  const inRoom = Boolean(focused && (focused.type === "vinyl" || focused.customModelId === BOOTH_ID) && !cinema);
   const vinylOnShelf = items.filter((item) => item.type === "vinyl");
   const cdsOnShelf = items.filter((item) => item.type === "cd");
 
   function chooseRoom(view: RoomView) {
     setRoomView(view);
     setRoomNonce((current) => current + 1);
-    if (view !== "bay") setDiscPicker(false);
+    if (view !== "bay" && view !== "rack") setDiscPicker(false);
+    if (view === "room") {
+      setStationId(null);
+      setCrateTitles(null);
+    }
+  }
+
+  function focusStation(role: string) {
+    const views: Record<string, RoomView> = {
+      "dj-desk": "desk",
+      "roland-909": "deck",
+      "pioneer-djm-600": "mixer",
+      "vinyl-crate": "crate",
+      "cd-rack": "rack",
+      hyllis: "shelf",
+      "marantz-pm6006": "shelf",
+      "marantz-dv4400": "shelf",
+      "korg-esx-1": "korg",
+      "ddj-sb3": "bed",
+      "stanton-m203": "desk",
+      "wall-tv": "tv",
+      lamp: "lamp",
+      "sony-wh1000xm4": "desk",
+    };
+    const models: Record<string, string> = {
+      "roland-909": "roland-tt-99",
+      "pioneer-djm-600": "pioneer-djm-600",
+      "korg-esx-1": "korg-esx-1",
+      "marantz-pm6006": "marantz-pm6006",
+      "marantz-dv4400": "marantz-dv4400",
+      "ddj-sb3": "pioneer-ddj-sb3",
+      "stanton-m203": "stanton-m203",
+      "sony-wh1000xm4": "sony-wh1000xm4",
+    };
+    const view = views[role];
+    if (view) chooseRoom(view);
+    const modelId = models[role];
+    const item = modelId ? items.find((entry) => entry.customModelId === modelId) : null;
+    setStationId(item?.id ?? null);
   }
 
   function openCrate(titles: string[]) {
@@ -302,9 +364,11 @@ export function App() {
   }
 
   async function loadDeck(deck: DeckId) {
-    if (!focused) return;
-    const tracks = focused.libraryKind === "album" ? (await api.tracks(focused.id)).tracks : [];
-    mixer.load(deck, focused, tracks);
+    const playable = (item: MediaItem | null | undefined) => item && (item.type === "vinyl" || item.type === "cd");
+    const record = playable(focused) ? focused : items.find((item) => item.id === mixer.decks[deck].itemId && (item.type === "vinyl" || item.type === "cd"));
+    if (!record) return;
+    const tracks = record.libraryKind === "album" ? (await api.tracks(record.id)).tracks : [];
+    mixer.load(deck, record, tracks);
     mixer.setFocus(deck);
   }
 
@@ -329,6 +393,7 @@ export function App() {
         openCrate,
         openDiscs,
         focusModel,
+        focusStation,
       }}
     >
     <div className="app">
@@ -462,7 +527,8 @@ export function App() {
       <main className="stage">
         {!ready ? <p className="loading">Opening the shelf</p> : null}
         {ready && visible.length === 0 ? <p className="loading">Nothing on this shelf yet.</p> : null}
-        {ready && visible.length > 0 ? (
+        {ready && items.some((item) => item.customModelId === BOOTH_ID) && !focusId ? <p className="loading">Opening the room</p> : null}
+        {ready && visible.length > 0 && !(items.some((item) => item.customModelId === BOOTH_ID) && !focusId) ? (
           <StageBoundary fallback={fallback}>
             <ShelfScene
               ref={shelfRef}
@@ -475,7 +541,10 @@ export function App() {
               playing={livePlaying}
               deck={liveDeck}
               onFocus={setFocusId}
-              onClear={() => setFocusId(null)}
+              onClear={() => {
+                const booth = items.find((item) => item.customModelId === BOOTH_ID);
+                setFocusId(booth?.id ?? null);
+              }}
               onHover={setHoverId}
               onRevealHandled={() => setRevealId(null)}
             />
@@ -498,18 +567,27 @@ export function App() {
           <span>
             {focused
               ? inRoom
-                ? "Drag to look around the room. The crossfader and trims still work."
+                ? "Drag to orbit, right-drag or Shift-drag to pan, scroll to zoom. WASD or arrows walk the room."
                 : "Drag to spin"
               : "Click an item to open it"}
           </span>
         </p>
         {inRoom ? (
           <div className="room-views" role="toolbar" aria-label="Room views">
+            <button type="button" className={roomView === "room" ? "on" : ""} onClick={() => chooseRoom("room")}>
+              Room
+            </button>
             <button type="button" className={roomView === "desk" ? "on" : ""} onClick={() => chooseRoom("desk")}>
               Desk
             </button>
-            <button type="button" className={roomView === "bay" ? "on" : ""} onClick={() => chooseRoom("bay")}>
-              Bay Window
+            <button type="button" className={roomView === "crate" ? "on" : ""} onClick={() => chooseRoom("crate")}>
+              Vinyl
+            </button>
+            <button type="button" className={roomView === "rack" || roomView === "bay" ? "on" : ""} onClick={() => chooseRoom("rack")}>
+              CD Rack
+            </button>
+            <button type="button" className={roomView === "shelf" ? "on" : ""} onClick={() => chooseRoom("shelf")}>
+              HYLLIS
             </button>
             <button type="button" className={roomView === "bed" ? "on" : ""} onClick={() => chooseRoom("bed")}>
               Bed
@@ -572,9 +650,9 @@ export function App() {
                   key={item.id}
                   type="button"
                   onClick={() => {
-                    setFilter("all");
-                    setQuery("");
-                    setFocusId(item.id);
+                    mixer.load(mixer.focus, item, []);
+                    setDiscPicker(false);
+                    chooseRoom("rack");
                   }}
                 >
                   {item.title}
@@ -593,24 +671,32 @@ export function App() {
             </button>
           </div>
         ) : null}
-        {focused && !cinema ? (
+        {panelItem && !cinema && (stationId || panelItem.customModelId !== BOOTH_ID) ? (
           <InfoPanel
-            key={focused.id}
-            item={focused}
+            key={panelItem.id}
+            item={panelItem}
             mobile={mobile}
-            onClose={() => setFocusId(null)}
-            onEdit={() => setEditing(focused)}
-            onReplace={() => setReplacing(focused)}
+            onClose={() => {
+              if (stationId) {
+                setStationId(null);
+                chooseRoom("room");
+                return;
+              }
+              setFocusId(null);
+            }}
+            onEdit={() => setEditing(panelItem)}
+            onReplace={() => setReplacing(panelItem)}
             onInsert={
-              focused.libraryKind === "movie"
-                ? () => setCinema({ movie: focused, phase: "insert" })
+              panelItem.libraryKind === "movie"
+                ? () => setCinema({ movie: panelItem, phase: "insert" })
                 : undefined
             }
             onDelete={() => {
               api
-                .remove(focused.id)
+                .remove(panelItem.id)
                 .then(() => {
-                  setItems((current) => current.filter((item) => item.id !== focused.id));
+                  setItems((current) => current.filter((item) => item.id !== panelItem.id));
+                  setStationId(null);
                   setFocusId(null);
                   setToast("Removed from the shelf.");
                 })
@@ -706,7 +792,7 @@ export function App() {
           </form>
         </div>
       ) : null}
-        {focused?.type === "vinyl" && !cinema ? <MixerHud mixer={mixer} onLoad={(deck) => void loadDeck(deck)} /> : null}
+        {(inRoom || focused?.type === "vinyl" || focused?.type === "cd") && !cinema ? <MixerHud mixer={mixer} onLoad={(deck) => void loadDeck(deck)} /> : null}
         {cinema && cinema.phase !== "eject" ? (
           <div className={`cinema${cinema.phase === "screen" ? " is-open" : ""}`}>
             <video ref={videoRef} src={`/api/movies/stream/${cinema.movie.id}`} controls={cinema.phase === "screen"} playsInline autoPlay />

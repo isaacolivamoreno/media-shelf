@@ -5,7 +5,9 @@ export type DeckId = "a" | "b";
 export type DeckSnap = {
   itemId: string | null;
   title: string;
+  artist: string;
   cover: string | null;
+  source: "file" | "preview" | "demo" | null;
   tracks: LibraryTrack[];
   index: number;
   playing: boolean;
@@ -28,7 +30,9 @@ function emptyDeck(): DeckSnap {
   return {
     itemId: null,
     title: "",
+    artist: "",
     cover: null,
+    source: null,
     tracks: [],
     index: 0,
     playing: false,
@@ -55,6 +59,7 @@ export class BoothMixer {
     master: null,
   };
   private freq = new Uint8Array(128);
+  private loops: { a: AudioScheduledSourceNode[]; b: AudioScheduledSourceNode[] } = { a: [], b: [] };
   private listeners = new Set<() => void>();
   private cache: MixerSnap = this.capture();
 
@@ -81,12 +86,15 @@ export class BoothMixer {
   load(deck: DeckId, item: MediaItem, tracks: LibraryTrack[]) {
     const element = this.audio[deck];
     element?.pause();
+    this.stopDemo(deck);
     this.decks[deck] = {
       ...emptyDeck(),
       trim: this.decks[deck].trim,
       itemId: item.id,
       title: item.title,
+      artist: item.creator,
       cover: item.coverFront,
+      source: tracks.length ? "file" : null,
       tracks,
       duration: tracks[0]?.duration ?? 0,
     };
@@ -101,25 +109,37 @@ export class BoothMixer {
     this.emit();
   }
 
+  unlock() {
+    this.ensureGraph();
+    if (this.ctx && this.ctx.state !== "running") void this.ctx.resume();
+  }
+
   async toggle(deck: DeckId = this.focus) {
     const state = this.decks[deck];
     const element = this.audio[deck];
+    this.unlock();
+    if (state.playing) {
+      element?.pause();
+      this.stopDemo(deck);
+      state.playing = false;
+      this.applyGains();
+      this.emit();
+      return;
+    }
     if (state.tracks.length && element) {
-      await this.ensureGraph();
-      if (element.paused) {
-        if (!element.src) {
-          const track = state.tracks[state.index];
-          if (track) element.src = track.streamUrl;
-        }
-        await this.ctx?.resume();
-        await element.play();
-        state.playing = true;
-      } else {
-        element.pause();
-        state.playing = false;
+      if (!element.src) {
+        const track = state.tracks[state.index];
+        if (track) element.src = track.streamUrl;
       }
+      await element.play();
+      state.playing = true;
+      state.source = state.source === "preview" ? "preview" : "file";
     } else {
-      state.playing = !state.playing;
+      state.playing = true;
+      state.source = "demo";
+      state.duration = 30;
+      this.startDemo(deck);
+      void this.tryPreview(deck);
     }
     this.applyGains();
     this.emit();
@@ -146,8 +166,7 @@ export class BoothMixer {
     if (element && track) {
       element.src = track.streamUrl;
       if (wasPlaying) {
-        await this.ensureGraph();
-        await this.ctx?.resume();
+        this.unlock();
         await element.play();
         state.playing = true;
       }
@@ -205,7 +224,10 @@ export class BoothMixer {
     if (!this.ctx || this.ctx.state !== "running" || !master || !a || !b) return null;
     const filePlaying = (deck: DeckId) => {
       const element = this.audio[deck];
-      return Boolean(this.decks[deck].playing && this.decks[deck].tracks.length && element && !element.paused);
+      const state = this.decks[deck];
+      if (!state.playing) return false;
+      if (state.source === "demo") return true;
+      return Boolean((state.tracks.length || state.source === "preview") && element && !element.paused);
     };
     if (!filePlaying("a") && !filePlaying("b")) return null;
     return {
@@ -246,10 +268,81 @@ export class BoothMixer {
     }
     state.playing = false;
     state.current = 0;
+    this.stopDemo(deck);
     this.emit();
   }
 
-  private async ensureGraph() {
+  private async tryPreview(deck: DeckId) {
+    const state = this.decks[deck];
+    const query = `${state.artist} ${state.title}`.trim();
+    if (!query || state.tracks.length) return;
+    try {
+      const response = await fetch(`/api/music/preview?q=${encodeURIComponent(query)}`);
+      if (!response.ok) return;
+      const hit = (await response.json()) as { streamUrl?: string; title?: string };
+      if (!hit.streamUrl || !this.decks[deck].playing || this.decks[deck].source !== "demo") return;
+      const element = this.audio[deck];
+      if (!element) return;
+      this.stopDemo(deck);
+      element.src = hit.streamUrl;
+      await element.play();
+      this.decks[deck].source = "preview";
+      this.decks[deck].duration = 30;
+      this.emit();
+    } catch {
+      if (this.decks[deck].playing && this.decks[deck].source !== "preview") this.startDemo(deck);
+    }
+  }
+
+  private startDemo(deck: DeckId) {
+    this.ensureGraph();
+    this.stopDemo(deck);
+    const ctx = this.ctx;
+    const dest = this.trimGain[deck];
+    if (!ctx || !dest) return;
+    const osc = ctx.createOscillator();
+    osc.type = "triangle";
+    osc.frequency.value = deck === "a" ? 98 : 130.8;
+    const tone = ctx.createGain();
+    tone.gain.value = 0.035;
+    const noise = ctx.createBufferSource();
+    const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i += 1) {
+      const crackle = Math.random() > 0.992 ? (Math.random() * 2 - 1) * 0.8 : 0;
+      data[i] = (Math.random() * 2 - 1) * 0.08 + crackle;
+    }
+    noise.buffer = buffer;
+    noise.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = 1600;
+    filter.Q.value = 0.7;
+    const hiss = ctx.createGain();
+    hiss.gain.value = 0.05;
+    osc.connect(tone);
+    tone.connect(dest);
+    noise.connect(filter);
+    filter.connect(hiss);
+    hiss.connect(dest);
+    osc.start();
+    noise.start();
+    this.loops[deck] = [osc, noise];
+  }
+
+  private stopDemo(deck: DeckId) {
+    for (const node of this.loops[deck]) {
+      try {
+        node.stop();
+      } catch {
+        // Already stopped.
+      }
+      node.disconnect();
+    }
+    this.loops[deck] = [];
+  }
+
+  private ensureGraph() {
     const a = this.audio.a;
     const b = this.audio.b;
     if (!a || !b || this.ctx) return;

@@ -132,9 +132,9 @@ function CompactDisc({ item, focused, reduceMotion, texSize }: ModelProps) {
     if (focused && !reduceMotion) spin.current += dt * 2.4 * slide.current;
     const t = slide.current;
     if (disc.current) {
-      disc.current.position.set(t * 1.05, 0, -0.015);
+      disc.current.position.set(focused ? t * 1.05 : 0, 0, -0.015);
       disc.current.rotation.z = -spin.current;
-      disc.current.visible = t > 0.02 || focused;
+      disc.current.visible = focused && t > 0.04;
     }
     if (player.current) {
       player.current.visible = t > 0.03;
@@ -178,7 +178,7 @@ function CompactDisc({ item, focused, reduceMotion, texSize }: ModelProps) {
           <meshStandardMaterial color="#e25b2a" emissive="#e25b2a" emissiveIntensity={0.4} />
         </mesh>
       </group>
-      <group ref={disc} position={[0, 0, -0.015]}>
+      <group ref={disc} position={[0, 0, -0.015]} visible={false}>
         <mesh position={[0, height / 2, 0]}>
           <circleGeometry args={[0.48, 72]} />
           <meshPhysicalMaterial

@@ -26,6 +26,7 @@ import { HttpError, asyncRoute, clip } from "./http.ts";
 import { cleanupStaleImports, ensureUploads, safeStoredName } from "./images.ts";
 import { downloadPublic } from "./remote.ts";
 import { listTracks, rescanLibrary, streamMovie, streamTrack } from "./library.ts";
+import { findPreview, streamPreview } from "./preview.ts";
 import {
   createItem,
   deleteItem,
@@ -179,6 +180,36 @@ export async function createApp(options: {
     "/api/movies/stream/:movieId",
     asyncRoute(async (req, res) => {
       streamMovie(req, res, ctx, String(req.params.movieId || ""));
+    }),
+  );
+
+  app.get(
+    "/api/music/preview",
+    asyncRoute(async (req, res) => {
+      if (!allowRate(`preview:${clientAddress(req)}`, 30, 60_000)) {
+        throw new HttpError(429, "Too many preview searches. Wait a moment and try again.");
+      }
+      const q = typeof req.query.q === "string" ? req.query.q : "";
+      if (!q.trim()) throw new HttpError(400, "Name a record to preview.");
+      const hit = await findPreview(q);
+      if (!hit) {
+        res.json({ available: false });
+        return;
+      }
+      res.json({
+        available: true,
+        title: hit.title,
+        artist: hit.artist,
+        streamUrl: `/api/music/preview-audio?url=${encodeURIComponent(hit.previewUrl)}`,
+      });
+    }),
+  );
+
+  app.get(
+    "/api/music/preview-audio",
+    asyncRoute(async (req, res) => {
+      const target = typeof req.query.url === "string" ? req.query.url : "";
+      await streamPreview(target, typeof req.headers.range === "string" ? req.headers.range : undefined, res);
     }),
   );
 

@@ -161,13 +161,23 @@ export function createBooth(T: ThreeNS): BoothModel {
   }
 
   const deckX = 0.47;
-  plant(leftDeck.group, -deckX, deskTop, 0.02, 0);
-  plant(rightDeck.group, deckX, deskTop, 0.1, 0);
-  plant(mixer.group, 0, deskTop, 0.02, 0);
+  plant(leftDeck.group, -0.5, deskTop, 0.02, 0);
+  plant(rightDeck.group, 0.46, deskTop, 0.155, 0);
+  plant(mixer.group, 0, deskTop, -0.155, 0);
   plant(lamp.group, 0.74, deskTop, -0.24, -0.35);
-  plant(keys.group, -0.28, deskTop, 0.3, 0.45);
-  plant(remote.group, 0.5, deskTop, 0.338, Math.PI / 2);
-  plant(headphones.group, 0.02, deskTop, 0.26, -0.55);
+  plant(keys.group, 0.795, deskTop, 0.28, 0);
+  plant(remote.group, -0.46, deskTop, 0.33, Math.PI / 2);
+  plant(headphones.group, -0.74, deskTop, 0.29, -0.2);
+  headphones.group.rotation.set(0, -0.25, Math.PI / 2);
+  headphones.group.updateMatrixWorld(true);
+  const phonesBox = boxOf(T, headphones.group);
+  headphones.group.position.y += deskTop - phonesBox.min.y;
+  plant(groovebox.group, -0.01, deskTop, 0.21, 0);
+  tag(groovebox.group, "korg-esx-1");
+  tag(leftDeck.group, "roland-909");
+  tag(rightDeck.group, "roland-909");
+  tag(mixer.group, "pioneer-djm-600");
+  tag(headphones.group, "sony-wh1000xm4");
 
   const leftBoard = root.getObjectByName("floating-shelf-left-board");
   const upperBoard = root.getObjectByName("floating-shelf-board");
@@ -176,13 +186,13 @@ export function createBooth(T: ThreeNS): BoothModel {
   const upperShelf = boxOf(T, upperBoard);
   const leftCenter = leftShelf.getCenter(new T.Vector3());
   const upperCenter = upperShelf.getCenter(new T.Vector3());
-  plant(satL, leftCenter.x, leftShelf.max.y, leftCenter.z + 0.05, 0);
+  plant(satL, -0.78, deskTop, -0.22, 0);
   plant(satR, upperShelf.max.x - 0.12, upperShelf.max.y, upperCenter.z + 0.06, 0);
   plant(sub, 0.4, 0, 0.02, 0);
 
   const bays = root.userData.rightShelfBays as ShelfBay[] | undefined;
   if (!bays || bays.length < 2) throw new Error("Listening room is missing the side shelf bays.");
-  const intoRoom = -Math.PI / 2;
+  const intoRoom = Math.PI / 2;
   plant(amp.group, bays[0].centerX, bays[0].surfaceY, bays[0].centerZ, intoRoom);
   const ampTop = boxOf(T, amp.group).max.y;
   plant(player.group, bays[0].centerX, ampTop, bays[0].centerZ, intoRoom);
@@ -197,8 +207,9 @@ export function createBooth(T: ThreeNS): BoothModel {
     (playerTop.min.z + playerTop.max.z) / 2 + 0.01,
   );
   root.add(drive);
-  plant(groovebox.group, bays[1].centerX, bays[1].surfaceY, bays[1].centerZ - 0.13, intoRoom);
   plant(ruggedCase(T), bays[1].centerX, bays[1].surfaceY, bays[1].centerZ + 0.18, 0);
+  tag(amp.group, "marantz-pm6006");
+  tag(player.group, "marantz-dv4400");
 
   const spot = root.userData.layout as { helmerSpot?: { x: number; z: number } } | undefined;
   const helmerSpot = spot?.helmerSpot ?? { x: 1.15, z: -0.15 };
@@ -253,18 +264,23 @@ export function createBooth(T: ThreeNS): BoothModel {
   );
   disc.rotation.z = Math.PI / 2;
   disc.name = "room-disc";
-  const outX = playerBox.max.x + 0.22;
+  disc.visible = false;
+  const outX = playerBox.max.x + 0.16;
   const inX = playerBox.max.x - 0.02;
   disc.position.set(outX, playerAnchor.position.y, playerAnchor.position.z);
   root.add(disc);
 
   const tv = root.getObjectByName("wall-tv");
   if (tv) {
+    tv.userData.role = "wall-tv";
     const tvAnchor = new T.Object3D();
     tvAnchor.name = "room-tv";
     tvAnchor.position.set(0, 0, 0.05);
     tv.add(tvAnchor);
   }
+  const hyllis = root.getObjectByName("right-shelf");
+  if (hyllis) hyllis.userData.role = "hyllis";
+  desk.group.userData.role = "dj-desk";
 
   const jacket = new T.Object3D();
   jacket.name = "jacket-anchor";
@@ -285,12 +301,13 @@ export function createBooth(T: ThreeNS): BoothModel {
     adapter,
     leftShelf,
     upperShelf,
+    korg: groovebox.group,
   });
 
   function setDisc(amount: number) {
     const t = Math.min(1, Math.max(0, amount));
     disc.position.x = outX + (inX - outX) * t;
-    disc.visible = t < 0.98;
+    disc.visible = t > 0.02 && t < 0.98;
   }
 
   return {
@@ -407,6 +424,7 @@ function layCables(
     adapter: Object3D;
     leftShelf: Box3;
     upperShelf: Box3;
+    korg: Object3D;
   },
 ) {
   const black = 0x1a1a1c;
@@ -456,6 +474,24 @@ function layCables(
   layRca(jackAt(T, parts.left, 0.62, 0.46, 0.012), -0.2, new T.Vector3(-0.03, 0.01, 0));
   layRca(jackAt(T, parts.mixer, 0.38, 0.4, 0.01), 0.02, new T.Vector3(0, 0, 0));
   layRca(jackAt(T, parts.right, 0.38, 0.46, 0.012), 0.24, new T.Vector3(0.03, -0.008, 0));
+  const korgOut = jackAt(T, parts.korg, 0.42, 0.55, 0.012);
+  const mixerIn = jackAt(T, parts.mixer, 0.72, 0.42, 0.012);
+  tube(
+    drape(
+      T,
+      [
+        korgOut,
+        new T.Vector3(korgOut.x, parts.deskTop + 0.02, Math.min(korgOut.z - 0.02, lipZ)),
+        new T.Vector3((korgOut.x + mixerIn.x) / 2, parts.deskTop + 0.018, lipZ),
+        new T.Vector3(mixerIn.x, parts.deskTop + 0.02, mixerIn.z - 0.01),
+        mixerIn,
+      ],
+      [0.004, 0.006, 0.005, 0.004],
+    ),
+    0.0032,
+    white,
+    parts.deskTop + 0.12,
+  );
 
   const hangSpeaker = (sat: Object3D, dropX: number, end: import("three").Vector3) => {
     const jack = jackAt(T, sat, 0.5, 0.4, 0.01);

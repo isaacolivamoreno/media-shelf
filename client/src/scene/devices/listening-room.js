@@ -487,57 +487,141 @@ function photoCanvas(seed) {
 }
 
 function carPhotoCanvas() {
-  const W = 220, H = 260;
+  const W = 320, H = 240;
   const c = makeCanvas(W, H);
   const g = c.getContext('2d');
-  g.fillStyle = '#e8e4dc'; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#2f3238'; g.fillRect(14, 14, W - 28, 140);
-  // sleek dark coupe silhouette
-  g.fillStyle = '#14161a';
-  g.beginPath(); g.moveTo(30, 118); g.lineTo(68, 86); g.lineTo(148, 84); g.lineTo(188, 116); g.lineTo(188, 134); g.lineTo(30, 134); g.closePath(); g.fill();
-  g.fillStyle = '#9aa0a8';
-  g.beginPath(); g.arc(62, 132, 14, 0, Math.PI * 2); g.arc(158, 132, 14, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#2a2826'; g.font = 'italic 16px Georgia, serif'; g.textAlign = 'center';
-  g.fillText('lower car', W / 2, 194);
-  g.fillText('smasher', W / 2, 218);
+  g.fillStyle = '#6d625c';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = '#8a8178';
+  g.fillRect(0, 118, W, 122);
+  g.fillStyle = '#3d4a3a';
+  g.fillRect(0, 0, 78, 150);
+  g.fillStyle = '#2a2422';
+  g.fillRect(168, 48, 118, 52);
+  g.fillStyle = '#1c1a1c';
+  g.beginPath();
+  g.ellipse(228, 78, 52, 18, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#8d1d24';
+  g.beginPath();
+  g.moveTo(0, 168);
+  g.lineTo(46, 150);
+  g.lineTo(92, 176);
+  g.lineTo(78, 214);
+  g.lineTo(0, 214);
+  g.closePath();
+  g.fill();
+  g.fillStyle = '#2c3338';
+  g.fillRect(132, 96, 10, 46);
+  g.beginPath();
+  g.arc(137, 90, 8, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#f4f1ea';
+  g.lineWidth = 3;
+  g.beginPath();
+  g.arc(137, 108, 16, 0, Math.PI * 2);
+  g.stroke();
+  g.fillStyle = '#f7f4ee';
+  g.font = '600 13px sans-serif';
+  g.textAlign = 'left';
+  g.fillText('Rock', 28, 168);
+  g.fillText('breaking', 22, 184);
+  g.fillText('windshield', 16, 200);
+  g.textAlign = 'right';
+  g.fillText('Beware', 300, 150);
+  g.fillText('car', 300, 166);
+  g.fillText('smasher', 300, 182);
+  return c;
+}
+
+function miniDeskCanvas() {
+  const W = 160, H = 160;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+  g.fillStyle = '#d8c7a4';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = '#6b4a32';
+  g.fillRect(18, 78, 124, 28);
+  g.fillStyle = '#1c1d20';
+  g.fillRect(28, 58, 36, 22);
+  g.fillRect(96, 58, 36, 22);
+  g.fillStyle = '#cfd4dc';
+  g.fillRect(68, 62, 24, 16);
+  g.fillStyle = '#3a2a20';
+  g.fillRect(40, 108, 8, 28);
+  g.fillRect(112, 108, 8, 28);
+  return c;
+}
+
+function groupPhotoCanvas() {
+  const W = 180, H = 140;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+  g.fillStyle = '#c8b48a';
+  g.fillRect(0, 0, W, H);
+  const shirts = ['#2f4d78', '#d8d2c4', '#3d5a45'];
+  shirts.forEach((color, i) => {
+    const x = 36 + i * 52;
+    g.fillStyle = '#c4a07a';
+    g.beginPath();
+    g.arc(x, 48, 16, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = color;
+    g.fillRect(x - 18, 66, 36, 52);
+  });
   return c;
 }
 
 function calendarCanvas() {
-  const W = 280, H = 360;
+  const W = 280, H = 400;
   const c = makeCanvas(W, H);
   const g = c.getContext('2d');
-  g.fillStyle = '#f4f7fb';
-  g.fillRect(0, 0, W, H);
-  g.fillStyle = '#1d4e89';
-  g.fillRect(0, 0, W, 78);
-  g.fillStyle = '#ffffff';
-  g.font = '700 28px Georgia, serif';
-  g.textAlign = 'center';
-  g.fillText('DECEMBER', W / 2, 36);
-  g.font = '500 16px sans-serif';
-  g.fillText('2026', W / 2, 62);
-  const heads = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-  g.font = '600 13px sans-serif';
-  g.fillStyle = '#1d4e89';
-  heads.forEach((d, i) => g.fillText(d, 28 + i * 38, 108));
-  g.font = '500 15px sans-serif';
-  for (let n = 1; n <= 31; n++) {
-    const col = (n + 1) % 7;
-    const row = Math.floor((n + 1) / 7);
-    const x = 28 + col * 38;
-    const y = 142 + row * 36;
-    if (n === 18) {
-      g.fillStyle = '#1d4e89';
-      g.beginPath();
-      g.arc(x, y - 5, 13, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#ffffff';
-    } else {
-      g.fillStyle = '#243044';
-    }
-    g.fillText(String(n), x, y);
+  const sky = g.createLinearGradient(0, 0, 0, 168);
+  sky.addColorStop(0, '#16325c');
+  sky.addColorStop(1, '#0b1c38');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, W, 168);
+  const rnd = rng(19);
+  g.strokeStyle = 'rgba(120, 170, 220, 0.55)';
+  g.lineWidth = 1;
+  for (let i = 0; i < 28; i++) {
+    g.beginPath();
+    g.moveTo(rnd() * W, rnd() * 168);
+    g.bezierCurveTo(rnd() * W, rnd() * 168, rnd() * W, rnd() * 168, rnd() * W, rnd() * 168);
+    g.stroke();
   }
+  for (let i = 0; i < 16; i++) {
+    g.fillStyle = 'rgba(214, 220, 228, 0.82)';
+    g.beginPath();
+    g.ellipse(18 + rnd() * 244, 16 + rnd() * 140, 7 + rnd() * 8, 5 + rnd() * 6, rnd(), 0, Math.PI * 2);
+    g.fill();
+  }
+  g.fillStyle = '#e07a32';
+  g.beginPath();
+  g.ellipse(132, 78, 7, 11, 0.4, 0, Math.PI * 2);
+  g.ellipse(150, 92, 6, 10, -0.3, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#f7f8fb';
+  g.fillRect(0, 168, W, H - 168);
+  g.fillStyle = '#1c2430';
+  g.font = '700 22px Georgia, serif';
+  g.textAlign = 'left';
+  g.fillText('December', 14, 198);
+  g.font = '500 9px sans-serif';
+  g.fillStyle = '#5c6570';
+  g.fillText('Nikon Small World', 150, 196);
+  const heads = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+  g.font = '600 8px sans-serif';
+  g.fillStyle = '#6a7380';
+  heads.forEach((d, i) => g.fillText(d, 12 + i * 38, 220));
+  g.font = '500 12px sans-serif';
+  const cells = [29, 30, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 1, 2];
+  cells.forEach((n, i) => {
+    const col = i % 7;
+    const row = Math.floor(i / 7);
+    g.fillStyle = n === 18 && i > 2 && i < 33 ? '#1d4e89' : '#243044';
+    g.fillText(String(n), 16 + col * 38, 244 + row * 28);
+  });
   return c;
 }
 
@@ -743,7 +827,7 @@ export function createDeviceModel(THREE) {
   // shared materials
   const floorTex = toTexture(THREE, floorCanvas(), { repeat: [2.8, 3.2] });
   const floorBump = toTexture(THREE, floorBumpCanvas(), { repeat: [2.8, 3.2], linear: true });
-  const matFloor = new THREE.MeshStandardMaterial({ map: floorTex, bumpMap: floorBump, bumpScale: 0.0025, roughness: 0.36, metalness: 0.04 });
+  const matFloor = new THREE.MeshStandardMaterial({ map: floorTex, bumpMap: floorBump, bumpScale: 0.0025, roughness: 0.36, metalness: 0.04, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 
   const wallTex = toTexture(THREE, plasterCanvas(), { repeat: [3.2, 1.8] });
   const matWall = new THREE.MeshStandardMaterial({ map: wallTex, color: '#d4c9ba', roughness: 0.94, metalness: 0, side: THREE.FrontSide });
@@ -932,48 +1016,90 @@ export function createDeviceModel(THREE) {
     ], [0.035, 0.022]);
   }
 
-  // Two staggered matte-black floating shelves below the TV (Photo 6)
-  // (a) Lower-left black floating shelf (for left Klipsch satellite speaker)
+  // Three separate matte-black floating shelves with wall gaps between them.
   const leftSpeakerShelf = new THREE.Group();
   leftSpeakerShelf.name = 'floating-shelf-left';
-  box(leftSpeakerShelf, inch(22), inch(1.4), inch(9.0), matBlackMatte, -0.94, 1.12, BACK_Z + inch(4.5), 'floating-shelf-left-board');
+  const leftShelfW = inch(20), leftShelfD = inch(8.4), leftShelfY = 1.16;
+  box(leftSpeakerShelf, leftShelfW, inch(1.4), leftShelfD, matBlackMatte, -1.18, leftShelfY, BACK_Z + leftShelfD / 2, 'floating-shelf-left-board');
+  const leftTop = leftShelfY + inch(0.7);
+  const shelfBottle = new THREE.Mesh(new THREE.CylinderGeometry(inch(1.15), inch(1.15), inch(7.2), 12), new THREE.MeshStandardMaterial({ color: '#d5e4ea', roughness: 0.18, metalness: 0.05, transparent: true, opacity: 0.72 }));
+  shelfBottle.rotation.z = Math.PI / 2;
+  shelfBottle.position.set(-1.28, leftTop + inch(1.15), BACK_Z + inch(4.2));
+  add(leftSpeakerShelf, shelfBottle, 'left-shelf-bottle', true, false);
+  const orange = new THREE.Mesh(new THREE.CylinderGeometry(inch(1.35), inch(1.35), inch(3.4), 14), new THREE.MeshStandardMaterial({ color: '#f08a1a', roughness: 0.42 }));
+  orange.position.set(-1.08, leftTop + inch(1.7), BACK_Z + inch(3.4));
+  add(leftSpeakerShelf, orange, 'left-shelf-orange', true, false);
+  box(leftSpeakerShelf, inch(4.6), inch(0.45), inch(1.5), matBlack, -1.22, leftTop + inch(0.28), BACK_Z + inch(5.6), 'left-shelf-remote');
+  box(leftSpeakerShelf, inch(2.2), inch(0.7), inch(3.3), new THREE.MeshStandardMaterial({ color: '#1a2744', roughness: 0.45 }), -1.02, leftTop + inch(0.4), BACK_Z + inch(5.4), 'left-shelf-mevius');
+  box(leftSpeakerShelf, inch(2.4), inch(1.1), inch(1.8), matBlackMatte, -1.34, leftTop + inch(0.6), BACK_Z + inch(2.2), 'left-shelf-box');
   group.add(leftSpeakerShelf);
 
-  // (b) Upper/center long black floating shelf (3 framed photos + right Klipsch satellite space)
   const shelf = new THREE.Group();
   shelf.name = 'floating-shelf';
-  const shW = inch(60), shH = inch(1.4), shD = inch(8.2), shY = 1.24;
-  box(shelf, shW, shH, shD, matBlackMatte, 0.22, shY, BACK_Z + shD / 2, 'floating-shelf-board');
+  const shW = inch(34), shH = inch(1.4), shD = inch(8.2), shY = 1.26;
+  box(shelf, shW, shH, shD, matBlackMatte, -0.02, shY, BACK_Z + shD / 2, 'floating-shelf-board');
   const shelfTop = shY + shH / 2;
-  // 3 tidy framed photos in the center of the upper shelf
-  for (let i = 0; i < 3; i++) {
-    const fx = -0.14 + i * 0.21;
-    const fw = inch(6.2), fh = inch(5.0);
-    const fr = new THREE.Group();
-    box(fr, fw, fh, inch(0.55), matBlack, 0, fh / 2, 0, 'photo-frame');
-    const pic = new THREE.Mesh(new THREE.PlaneGeometry(fw - 0.025, fh - 0.025), new THREE.MeshStandardMaterial({ map: toTexture(THREE, photoCanvas(21 + i * 7)), roughness: 0.45 }));
-    pic.position.set(0, fh / 2, inch(0.29));
-    add(fr, pic, 'photo-print', false, false);
-    fr.position.set(fx, shelfTop, BACK_Z + inch(3.8));
-    fr.rotation.x = -0.1;
-    shelf.add(fr);
-  }
+  box(shelf, inch(4.2), inch(1.3), inch(4.2), new THREE.MeshStandardMaterial({ color: '#0c0d10', roughness: 0.22, metalness: 0.35 }), -0.38, shelfTop + inch(0.65), BACK_Z + inch(3.6), 'center-apple-tv');
+  box(shelf, inch(5.4), inch(1.1), inch(4.6), matBlack, -0.12, shelfTop + inch(0.55), BACK_Z + inch(4.4), 'center-toshiba');
+  const plush = new THREE.Mesh(new THREE.SphereGeometry(inch(1.5), 10, 8), new THREE.MeshStandardMaterial({ color: '#2a2422', roughness: 0.95 }));
+  plush.scale.set(1.3, 0.7, 1);
+  plush.position.set(-0.12, shelfTop + inch(1.7), BACK_Z + inch(4.4));
+  add(shelf, plush, 'center-plush', true, false);
+  const groupFrame = new THREE.Group();
+  box(groupFrame, inch(6.4), inch(5.0), inch(0.55), new THREE.MeshStandardMaterial({ color: '#6a4630', roughness: 0.55 }), 0, inch(2.5), 0, 'group-photo-frame');
+  const groupPic = new THREE.Mesh(new THREE.PlaneGeometry(inch(5.6), inch(4.2)), new THREE.MeshStandardMaterial({ map: toTexture(THREE, groupPhotoCanvas()), roughness: 0.5 }));
+  groupPic.position.set(0, inch(2.5), inch(0.3));
+  add(groupFrame, groupPic, 'group-photo', false, false);
+  groupFrame.position.set(0.28, shelfTop, BACK_Z + inch(3.2));
+  shelf.add(groupFrame);
+  box(shelf, inch(4.6), inch(1.5), inch(3.4), matBlack, 0.42, shelfTop + inch(0.75), BACK_Z + inch(4.6), 'center-black-case');
+  box(shelf, inch(3.6), inch(1.1), inch(2.4), new THREE.MeshStandardMaterial({ color: '#c4232c', roughness: 0.4 }), 0.42, shelfTop + inch(2.05), BACK_Z + inch(4.6), 'center-red-box');
   group.add(shelf);
+
+  const rightShelf = new THREE.Group();
+  rightShelf.name = 'floating-shelf-right';
+  const rightW = inch(20), rightD = inch(8.4), rightY = 1.16;
+  box(rightShelf, rightW, inch(1.4), rightD, matBlackMatte, 1.12, rightY, BACK_Z + rightD / 2, 'floating-shelf-right-board');
+  const rightTop = rightY + inch(0.7);
+  box(rightShelf, inch(3.4), inch(1.1), inch(3.4), new THREE.MeshStandardMaterial({ color: '#6b4a32', roughness: 0.7 }), 1.02, rightTop + inch(0.55), BACK_Z + inch(3.2), 'terrarium-base');
+  const tank = new THREE.Mesh(new THREE.BoxGeometry(inch(3.2), inch(4.6), inch(3.2)), new THREE.MeshStandardMaterial({ color: '#e7f2f6', roughness: 0.08, metalness: 0.02, transparent: true, opacity: 0.28 }));
+  tank.position.set(1.02, rightTop + inch(3.4), BACK_Z + inch(3.2));
+  add(rightShelf, tank, 'terrarium-glass', false, false);
+  box(rightShelf, inch(3.0), inch(0.35), inch(3.0), new THREE.MeshStandardMaterial({ color: '#3f7a3a', roughness: 0.85 }), 1.02, rightTop + inch(1.3), BACK_Z + inch(3.2), 'terrarium-moss', false, false);
+  const tree = new THREE.Mesh(new THREE.SphereGeometry(inch(0.7), 8, 6), new THREE.MeshStandardMaterial({ color: '#8d4ea8', roughness: 0.6 }));
+  tree.position.set(1.02, rightTop + inch(2.3), BACK_Z + inch(3.2));
+  add(rightShelf, tree, 'terrarium-tree', false, false);
+  box(rightShelf, inch(3.2), inch(2.4), inch(2.6), matBlackMatte, 1.28, rightTop + inch(1.2), BACK_Z + inch(2.6), 'right-shelf-black-box');
+  const shelfSpray = new THREE.Mesh(new THREE.CylinderGeometry(inch(0.7), inch(0.75), inch(3.6), 12), new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.35 }));
+  shelfSpray.position.set(1.22, rightTop + inch(1.8), BACK_Z + inch(5.2));
+  add(rightShelf, shelfSpray, 'right-shelf-spray', true, false);
+  box(rightShelf, inch(2.1), inch(0.35), inch(2.8), new THREE.MeshStandardMaterial({ color: '#f2efe6', roughness: 0.5 }), 1.36, rightTop + inch(0.22), BACK_Z + inch(5.4), 'right-shelf-seven-stars');
+  const charm = new THREE.Mesh(new THREE.SphereGeometry(inch(0.28), 8, 6), new THREE.MeshStandardMaterial({ color: '#d5d8de', roughness: 0.25, metalness: 0.85 }));
+  charm.position.set(1.42, rightTop + inch(0.3), BACK_Z + inch(4.6));
+  add(rightShelf, charm, 'right-shelf-charm', false, false);
+  group.add(rightShelf);
 
   // White wall outlet plate below upper shelf
   box(group, inch(4.5), inch(3.2), inch(0.25), matTrim, -0.15, 0.96, BACK_Z + 0.006, 'wall-outlet', false, false);
 
   // Small car photo taped on wall left of left speaker
   const carPic = new THREE.Mesh(new THREE.PlaneGeometry(inch(7.5), inch(9.0)), new THREE.MeshStandardMaterial({ map: toTexture(THREE, carPhotoCanvas()), roughness: 0.6 }));
-  carPic.position.set(-1.68, 1.06, BACK_Z + 0.006);
+  carPic.position.set(-1.72, 1.02, BACK_Z + 0.006);
   add(group, carPic, 'wall-car-photo', false, false);
 
   const calendar = new THREE.Mesh(
-    new THREE.PlaneGeometry(inch(11), inch(14)),
+    new THREE.PlaneGeometry(inch(11), inch(15.5)),
     new THREE.MeshStandardMaterial({ map: toTexture(THREE, calendarCanvas()), roughness: 0.62 }),
   );
-  calendar.position.set(-1.68, 1.62, BACK_Z + 0.008);
+  calendar.position.set(-1.72, 1.68, BACK_Z + 0.008);
   add(group, calendar, 'wall-calendar', false, false);
+
+  const miniPaint = new THREE.Mesh(
+    new THREE.PlaneGeometry(inch(4.2), inch(4.2)),
+    new THREE.MeshStandardMaterial({ map: toTexture(THREE, miniDeskCanvas()), roughness: 0.7 }),
+  );
+  miniPaint.position.set(-1.18, 1.52, BACK_Z + 0.006);
+  add(group, miniPaint, 'wall-mini-painting', false, false);
 
   // White wall air vent near floor behind Amoeba crate
   const vent = new THREE.Group();
@@ -1261,7 +1387,10 @@ export function createDeviceModel(THREE) {
     new THREE.MeshStandardMaterial({ map: toTexture(THREE, persianRugCanvas(false)), roughness: 0.94 }),
   );
   bayRug.rotation.x = -Math.PI / 2;
-  bayRug.position.set(2.38, 0.004, 1.85);
+  bayRug.position.set(2.38, 0.012, 1.85);
+  bayRug.material.polygonOffset = true;
+  bayRug.material.polygonOffsetFactor = -1;
+  bayRug.material.polygonOffsetUnits = -1;
   add(group, bayRug, 'bay-persian-rug', false, true);
 
   // Small square dark-top / silver-metal-leg coffee table in center of bay nook
@@ -1575,7 +1704,10 @@ export function createDeviceModel(THREE) {
     new THREE.MeshStandardMaterial({ map: toTexture(THREE, persianRugCanvas(true)), roughness: 0.94 }),
   );
   bedRunner.rotation.x = -Math.PI / 2;
-  bedRunner.position.set(bed.position.x + outW / 2 + 0.36, 0.004, bedZ - 0.05);
+  bedRunner.position.set(bed.position.x + outW / 2 + 0.36, 0.012, bedZ - 0.05);
+  bedRunner.material.polygonOffset = true;
+  bedRunner.material.polygonOffsetFactor = -1;
+  bedRunner.material.polygonOffsetUnits = -1;
   add(group, bedRunner, 'bed-runner-rug', false, true);
 
   // (d) Matte-black floating shelf centered above walnut headboard + collectibles (Photos 1-4)
@@ -2064,7 +2196,7 @@ export function createDeviceModel(THREE) {
   shelfUnit.position.set(shelfCenterX, 0, shelfCenterZ);
   group.add(shelfUnit);
 
-  // rightShelfBays: [0] bottom-right (Marantz stack), [1] middle-right (Korg ESX-1)
+  // rightShelfBays: [0] bottom-right (Marantz stack), [1] middle-right (open bay)
   const bayW = unitW - inch(1.6);
   const bayD = unitD - inch(1.1);
   const rightShelfBays = [

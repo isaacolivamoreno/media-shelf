@@ -1,6 +1,6 @@
-import { Environment, Lightformer } from "@react-three/drei";
+import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { forwardRef, useContext, useEffect, useImperativeHandle, useMemo, useRef, type MutableRefObject, type Ref } from "react";
+import { forwardRef, useContext, useEffect, useImperativeHandle, useMemo, useRef, type ComponentRef, type MutableRefObject, type Ref } from "react";
 import * as THREE from "three";
 import { BOOTH_ID } from "../../../shared/gear";
 import type { MediaItem } from "../../../shared/types";
@@ -68,15 +68,78 @@ function panRange(layout: Layout) {
 }
 
 const ROOM_PRESETS: Record<RoomView, { cam: [number, number, number]; look: [number, number, number] }> = {
-  desk: { cam: [0.16, 1.78, 3.2], look: [0.1, 0.68, -0.04] },
-  bay: { cam: [1.15, 1.36, 2.05], look: [2.62, 1.05, 1.05] },
-  bed: { cam: [0.15, 1.32, 2.55], look: [-1.95, 0.82, 4.05] },
+  room: { cam: [0.15, 1.92, 4.35], look: [0.05, 0.82, 0.35] },
+  desk: { cam: [0.12, 1.62, 2.15], look: [0.04, 0.92, 0.02] },
+  bay: { cam: [1.42, 1.28, 1.72], look: [2.84, 0.74, 0.94] },
+  bed: { cam: [0.42, 1.42, 2.05], look: [-0.22, 0.52, 3.54] },
+  deck: { cam: [0.05, 1.42, 1.35], look: [0.0, 0.92, 0.04] },
+  mixer: { cam: [0.02, 1.38, 1.22], look: [0.0, 0.9, 0.02] },
+  crate: { cam: [-0.42, 1.18, 1.05], look: [-1.52, 0.28, -0.18] },
+  rack: { cam: [1.42, 1.28, 1.72], look: [2.84, 0.74, 0.94] },
+  shelf: { cam: [-0.48, 0.92, 3.16], look: [-1.96, 0.2, 3.16] },
+  tv: { cam: [0.08, 1.48, 1.55], look: [0.0, 1.72, -0.58] },
+  lamp: { cam: [0.95, 1.42, 1.15], look: [0.74, 1.12, -0.24] },
+  korg: { cam: [0.42, 1.32, 1.18], look: [-0.01, 0.9, 0.21] },
 };
 
-function clampRoom(point: THREE.Vector3) {
-  point.x = clamp(point.x, -2.05, 2.15);
-  point.y = clamp(point.y, 0.4, 2.4);
-  point.z = clamp(point.z, -0.32, 4.55);
+const ROOM_WALL = {
+  left: -2.35,
+  right: 2.35,
+  bay: 3.1,
+  back: -0.62,
+  front: 4.9,
+  ceiling: 2.75,
+  bayZ0: 0.35,
+  bayZ1: 3.35,
+};
+
+function pushOutOfBox(
+  point: THREE.Vector3,
+  minX: number,
+  maxX: number,
+  minY: number,
+  maxY: number,
+  minZ: number,
+  maxZ: number,
+) {
+  if (point.x <= minX || point.x >= maxX || point.y <= minY || point.y >= maxY || point.z <= minZ || point.z >= maxZ) return;
+  const faces = [
+    { dist: point.x - minX, apply: () => { point.x = minX; } },
+    { dist: maxX - point.x, apply: () => { point.x = maxX; } },
+    { dist: point.z - minZ, apply: () => { point.z = minZ; } },
+    { dist: maxZ - point.z, apply: () => { point.z = maxZ; } },
+  ];
+  faces.sort((a, b) => a.dist - b.dist)[0]?.apply();
+}
+
+function clampRoomCamera(point: THREE.Vector3) {
+  const inset = 0.4;
+  point.y = clamp(point.y, 0.42, ROOM_WALL.ceiling - 0.28);
+  point.z = clamp(point.z, ROOM_WALL.back + inset, ROOM_WALL.front - inset);
+  const inBay = point.z >= ROOM_WALL.bayZ0 && point.z <= ROOM_WALL.bayZ1;
+  const maxX = (inBay ? ROOM_WALL.bay : ROOM_WALL.right) - inset;
+  point.x = clamp(point.x, ROOM_WALL.left + inset, maxX);
+  pushOutOfBox(point, -0.98, 0.98, 0.2, 1.12, -0.48, 0.48);
+  pushOutOfBox(point, 1.68, 2.28, 0.1, 2.2, -0.62, -0.22);
+  if (point.z > 2.85 && point.z < 4.25 && point.x < -1.78) point.x = -1.78;
+  point.z = clamp(point.z, ROOM_WALL.back + inset, ROOM_WALL.front - inset);
+  point.x = clamp(point.x, ROOM_WALL.left + inset, maxX);
+}
+
+function clampRoomTarget(point: THREE.Vector3) {
+  point.y = clamp(point.y, 0.12, 2.35);
+  point.z = clamp(point.z, ROOM_WALL.back + 0.18, ROOM_WALL.front - 0.18);
+  const inBay = point.z >= ROOM_WALL.bayZ0 && point.z <= ROOM_WALL.bayZ1;
+  const maxX = (inBay ? ROOM_WALL.bay : ROOM_WALL.right) - 0.16;
+  point.x = clamp(point.x, ROOM_WALL.left + 0.16, maxX);
+}
+
+function roomReady(node: THREE.Object3D) {
+  return node.scale.x > 0.98 && node.position.lengthSq() < 0.0025;
+}
+
+function typingTarget(target: EventTarget | null) {
+  return target instanceof HTMLElement && Boolean(target.closest("input, textarea, select, [contenteditable='true']"));
 }
 
 function isRoomItem(item: { type: string; customModelId: string | null } | undefined) {
@@ -88,7 +151,7 @@ export const ShelfScene = forwardRef<ShelfHandle, SceneProps>(function ShelfScen
     <Canvas
       dpr={props.mobile ? [1, 1.25] : [1, 1.5]}
       gl={{ antialias: true, alpha: true, powerPreference: "high-performance", stencil: false, failIfMajorPerformanceCaveat: false }}
-      camera={{ position: [0, 0.78, 6.6], fov: 30, near: 0.08, far: 80 }}
+      camera={{ position: [0.15, 1.92, 4.35], fov: 52, near: 0.12, far: 80 }}
       performance={{ min: 0.6 }}
       onCreated={({ gl }) => {
         gl.setClearColor(0x000000, 0);
@@ -186,12 +249,9 @@ function World({ handle, ...props }: SceneProps & { handle: Ref<ShelfHandle> }) 
 
   const roomAnchor = useRef<THREE.Group | null>(null);
   const orbit = useRef({
-    cam: new THREE.Vector3(...ROOM_PRESETS.desk.cam),
-    look: new THREE.Vector3(...ROOM_PRESETS.desk.look),
+    cam: new THREE.Vector3(...ROOM_PRESETS.room.cam),
+    look: new THREE.Vector3(...ROOM_PRESETS.room.look),
   });
-  const lookSmooth = useRef(new THREE.Vector3(0, 0.9, 6));
-  const camScratch = useRef(new THREE.Vector3());
-  const lookScratch = useRef(new THREE.Vector3());
   const seenNonce = useRef<number | null>(null);
   const seenFocus = useRef<string | null | undefined>(undefined);
   const { gl } = useThree();
@@ -199,18 +259,7 @@ function World({ handle, ...props }: SceneProps & { handle: Ref<ShelfHandle> }) 
   useEffect(() => {
     const element = gl.domElement;
     const onWheel = (event: WheelEvent) => {
-      if (roomNow()) {
-        event.preventDefault();
-        const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
-        const offset = orbit.current.cam.clone().sub(orbit.current.look);
-        const next = clamp(offset.length() * (delta > 0 ? 1.08 : 0.92), 0.75, 4.2);
-        if (offset.length() > 0.001) {
-          offset.setLength(next);
-          orbit.current.cam.copy(orbit.current.look).add(offset);
-          clampRoom(orbit.current.cam);
-        }
-        return;
-      }
+      if (roomNow()) return;
       if (focusRef.current) return;
       event.preventDefault();
       const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
@@ -234,42 +283,24 @@ function World({ handle, ...props }: SceneProps & { handle: Ref<ShelfHandle> }) 
     };
     if (seenFocus.current !== focusRef.current) {
       seenFocus.current = focusRef.current;
-      const preset = ROOM_PRESETS.desk;
+      const preset = ROOM_PRESETS.room;
       orbit.current.cam.set(...preset.cam);
       orbit.current.look.set(...preset.look);
     }
     const nonce = cinema?.roomNonce ?? 0;
     if (seenNonce.current !== nonce) {
-      const jump = seenNonce.current !== null && roomNow();
       seenNonce.current = nonce;
-      const preset = ROOM_PRESETS[cinema?.roomView ?? "desk"];
+      const preset = ROOM_PRESETS[cinema?.roomView ?? "room"];
       orbit.current.cam.set(...preset.cam);
       orbit.current.look.set(...preset.look);
-      if (jump) {
-        const node = roomAnchor.current;
-        if (node) {
-          node.updateWorldMatrix(true, false);
-          camera.position.copy(node.localToWorld(camScratch.current.copy(orbit.current.cam)));
-          lookSmooth.current.copy(node.localToWorld(lookScratch.current.copy(orbit.current.look)));
-          camera.lookAt(lookSmooth.current);
-        }
-      }
     }
     const focused = itemsRef.current.find((item) => item.id === focusRef.current);
     const inside = isRoomItem(focused);
     if (inside && roomAnchor.current) {
-      applyLens(46, 0.04);
-      const node = roomAnchor.current;
-      node.updateWorldMatrix(true, false);
-      const cam = node.localToWorld(camScratch.current.copy(orbit.current.cam));
-      const look = node.localToWorld(lookScratch.current.copy(orbit.current.look));
-      const k = 1 - Math.exp(-(props.reduceMotion ? 11 : 3.4) * dt);
-      camera.position.lerp(cam, k);
-      lookSmooth.current.lerp(look, k);
-      camera.lookAt(lookSmooth.current);
+      applyLens(52, 0.12);
       return;
     }
-    applyLens(30, 0.08);
+    applyLens(30, 0.12);
     const range = panRange(layoutRef.current);
     motion.current.panTarget = clamp(motion.current.panTarget, range.min, range.max);
     motion.current.pan = damp(motion.current.pan, motion.current.panTarget, props.reduceMotion ? 12 : 7, dt);
@@ -280,6 +311,7 @@ function World({ handle, ...props }: SceneProps & { handle: Ref<ShelfHandle> }) 
   });
 
   const startGesture = (event: { clientX: number; clientY: number; pointerId: number }, id: string | null) => {
+    if (roomNow()) return;
     const startX = event.clientX;
     const pointerId = event.pointerId;
     const panStart = motion.current.panTarget;
@@ -301,7 +333,7 @@ function World({ handle, ...props }: SceneProps & { handle: Ref<ShelfHandle> }) 
           orbit.current.look.y + Math.sin(pitch) * radius,
           orbit.current.look.z + Math.cos(yaw) * cp * radius,
         );
-        clampRoom(orbit.current.cam);
+        clampRoomCamera(orbit.current.cam);
       } else if (focusRef.current && id === focusRef.current) {
         const rot = rotations.current.get(id) ?? { x: 0.08, y: 0.4 };
         rot.y += ev.movementX * 0.01;
@@ -355,6 +387,9 @@ function World({ handle, ...props }: SceneProps & { handle: Ref<ShelfHandle> }) 
         <Lightformer form="rect" intensity={1} position={[-4, 1, 1]} scale={[3, 2, 1]} color="#d7e3f8" />
         <Lightformer form="rect" intensity={1.3} position={[3.5, 1.2, -2]} scale={[3, 2.4, 1]} color="#ffc9a2" />
       </Environment>
+      {isRoomItem(props.items.find((item) => item.id === props.focusId)) ? (
+        <RoomRig roomAnchor={roomAnchor} reduceMotion={props.reduceMotion} />
+      ) : null}
       <mesh
         position={[0, 0.55, -1.6]}
         onPointerDown={(event) => {
@@ -438,13 +473,20 @@ function ShelfItem({
     if (!node) return;
     const shelfX = homeX - motion.current.pan;
     const inside = focused && (live || booth);
-    const targetX = inside ? 0 : focused ? (mobile ? 0 : wide ? -1.25 : -1.05) : shelfX;
-    const targetY = inside ? 0 : focused ? (mobile ? 0.48 : 0.02) : 0;
-    const targetZ = inside ? 0 : focused ? 0.55 : booth ? -0.35 : 0;
-    const targetS = inside ? 1 : focused ? (mobile ? 0.98 : wide ? 1.04 : 1.14) : booth ? 0.28 : 1;
+    if (inside) {
+      node.position.set(0, 0, 0);
+      node.scale.setScalar(1);
+      node.rotation.set(0, 0, 0);
+      ready.current = true;
+      return;
+    }
+    const targetX = focused ? (mobile ? 0 : wide ? -1.25 : -1.05) : shelfX;
+    const targetY = focused ? (mobile ? 0.48 : 0.02) : 0;
+    const targetZ = focused ? 0.55 : booth ? -0.35 : 0;
+    const targetS = focused ? (mobile ? 0.98 : wide ? 1.04 : 1.14) : booth ? 0.28 : 1;
     const rot = rotations.current.get(item.id);
-    const destY = inside ? 0 : focused ? (rot?.y ?? 0.4) : booth ? 0.35 : 0.5;
-    const destX = inside ? 0 : focused ? (rot?.x ?? 0.08) : booth ? 0.08 : gear ? 0.14 : 0;
+    const destY = focused ? (rot?.y ?? 0.4) : booth ? 0.35 : gear ? 0.18 : 0.42;
+    const destX = focused ? (rot?.x ?? 0.08) : booth ? 0.08 : gear ? 0.04 : 0;
     const lambda = reduceMotion ? 12 : 4.4;
     if (!ready.current) {
       node.position.set(targetX, targetY, targetZ);
@@ -500,6 +542,170 @@ function ShelfItem({
   );
 }
 
+function RoomRig({
+  roomAnchor,
+  reduceMotion,
+}: {
+  roomAnchor: MutableRefObject<THREE.Group | null>;
+  reduceMotion: boolean;
+}) {
+  const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
+  const shelf = useContext(ShelfContext);
+  const { camera, gl } = useThree();
+  const keys = useRef(new Set<string>());
+  const glide = useRef<{ cam: THREE.Vector3; look: THREE.Vector3 } | null>(null);
+  const seen = useRef<number | null>(null);
+  const placed = useRef(false);
+
+  useEffect(() => {
+    const control = controls.current;
+    if (!control) return;
+    let locking = false;
+    const keepInside = () => {
+      if (locking) return;
+      locking = true;
+      const before = camera.position.clone();
+      clampRoomCamera(camera.position);
+      control.target.add(camera.position.clone().sub(before));
+      clampRoomTarget(control.target);
+      locking = false;
+    };
+    control.addEventListener("change", keepInside);
+    return () => control.removeEventListener("change", keepInside);
+  }, [camera]);
+
+  useEffect(() => {
+    const element = gl.domElement;
+    const down = (event: KeyboardEvent) => {
+      if (typingTarget(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "shift") keys.current.add("shift");
+      if (!["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) return;
+      event.preventDefault();
+      keys.current.add(key);
+    };
+    const up = (event: KeyboardEvent) => {
+      keys.current.delete(event.key.toLowerCase());
+    };
+    const clear = () => keys.current.clear();
+    const stopMenu = (event: Event) => event.preventDefault();
+    const cancelGlide = () => {
+      glide.current = null;
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", clear);
+    element.addEventListener("contextmenu", stopMenu);
+    element.addEventListener("pointerdown", cancelGlide);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", clear);
+      element.removeEventListener("contextmenu", stopMenu);
+      element.removeEventListener("pointerdown", cancelGlide);
+    };
+  }, [gl]);
+
+  useFrame((_, dt) => {
+    const node = roomAnchor.current;
+    const control = controls.current;
+    if (!node || !control) return;
+    node.updateWorldMatrix(true, false);
+    if (!roomReady(node)) return;
+
+    control.zoomToCursor = true;
+    control.mouseButtons.LEFT = keys.current.has("shift") ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    const busy = gl.domElement.dataset.roomControl === "1";
+    control.enabled = !busy && !glide.current;
+
+    const nonce = shelf?.roomNonce ?? 0;
+    if (seen.current !== nonce) {
+      seen.current = nonce;
+      const preset = ROOM_PRESETS[shelf?.roomView ?? "room"];
+      const cam = new THREE.Vector3(...preset.cam);
+      const look = new THREE.Vector3(...preset.look);
+      node.localToWorld(cam);
+      node.localToWorld(look);
+      clampRoomCamera(cam);
+      clampRoomTarget(look);
+      if (!placed.current) {
+        camera.position.copy(cam);
+        control.target.copy(look);
+        camera.lookAt(look);
+        glide.current = null;
+        placed.current = true;
+      } else {
+        glide.current = { cam, look };
+      }
+    }
+
+    if (glide.current) {
+      const k = 1 - Math.exp(-(reduceMotion ? 12 : 4.2) * dt);
+      camera.position.lerp(glide.current.cam, k);
+      control.target.lerp(glide.current.look, k);
+      camera.lookAt(control.target);
+      if (camera.position.distanceTo(glide.current.cam) < 0.015 && control.target.distanceTo(glide.current.look) < 0.015) {
+        camera.position.copy(glide.current.cam);
+        control.target.copy(glide.current.look);
+        glide.current = null;
+        control.enabled = !busy;
+      }
+    } else if (!busy) {
+      const pressed = keys.current;
+      const forward = new THREE.Vector3();
+      camera.getWorldDirection(forward);
+      forward.y = 0;
+      if (forward.lengthSq() > 0.0001) forward.normalize();
+      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+      const step = (reduceMotion ? 1.35 : 2.15) * dt;
+      const move = new THREE.Vector3();
+      if (pressed.has("w") || pressed.has("arrowup")) move.add(forward);
+      if (pressed.has("s") || pressed.has("arrowdown")) move.sub(forward);
+      if (pressed.has("d") || pressed.has("arrowright")) move.add(right);
+      if (pressed.has("a") || pressed.has("arrowleft")) move.sub(right);
+      if (move.lengthSq() > 0) {
+        move.normalize().multiplyScalar(step);
+        camera.position.add(move);
+        control.target.add(move);
+      }
+    }
+
+    const before = camera.position.clone();
+    clampRoomCamera(camera.position);
+    control.target.add(camera.position.clone().sub(before));
+    clampRoomTarget(control.target);
+    control.update();
+    (window as Window & { __roomPose?: { x: number; y: number; z: number; tx: number; ty: number; tz: number } }).__roomPose = {
+      x: camera.position.x,
+      y: camera.position.y,
+      z: camera.position.z,
+      tx: control.target.x,
+      ty: control.target.y,
+      tz: control.target.z,
+    };
+  });
+
+  return (
+    <OrbitControls
+      ref={controls}
+      makeDefault
+      enableDamping
+      dampingFactor={0.12}
+      rotateSpeed={0.95}
+      panSpeed={1.05}
+      zoomSpeed={1.1}
+      enablePan
+      screenSpacePanning
+      minDistance={0.42}
+      maxDistance={5.4}
+      minPolarAngle={0.12}
+      maxPolarAngle={Math.PI / 2 - 0.08}
+      mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }}
+      touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
+    />
+  );
+}
+
 function CinemaRoom({
   shot,
   disc,
@@ -531,7 +737,7 @@ function CinemaRoom({
     const fov = shot === "player" ? 32 : shot === "tv" ? 34 : 44;
     if (perspective.isPerspectiveCamera && perspective.fov !== fov) {
       perspective.fov = fov;
-      perspective.near = 0.04;
+      perspective.near = 0.12;
       perspective.updateProjectionMatrix();
     }
     const point = new THREE.Vector3();

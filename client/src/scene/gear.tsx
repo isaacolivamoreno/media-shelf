@@ -13,6 +13,11 @@ export function CustomGear({ item, focused }: { item: MediaItem; focused: boolea
   const built = useMemo(() => (modelId ? createGearModel(THREE, modelId) : null), [modelId]);
   useEffect(() => {
     if (!built) return;
+    built.group.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(built.group);
+    if (Number.isFinite(box.min.y) && Math.abs(box.min.y) > 0.001) {
+      built.group.position.y -= box.min.y;
+    }
     return () => disposeTree(built.group);
   }, [built]);
   useFrame(({ clock }) => {

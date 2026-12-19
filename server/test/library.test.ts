@@ -158,7 +158,10 @@ test("rescan groups albums, shelves movies, and streams with range", async () =>
     const stream = tracks.tracks[0].streamUrl as string;
     const partial = await fetch(`${base}${stream}`, { headers: { Range: "bytes=0-7" } });
     assert.equal(partial.status, 206);
+    assert.equal(partial.headers.get("accept-ranges"), "bytes");
     assert.match(partial.headers.get("content-range") || "", /^bytes 0-7\//);
+    assert.equal(partial.headers.get("content-length"), "8");
+    assert.match(partial.headers.get("content-type") || "", /^audio\//);
     assert.equal(Buffer.from(await partial.arrayBuffer()).length, 8);
     const moviePartial = await fetch(`${base}/api/movies/stream/${movie.id}`, { headers: { Range: "bytes=-4" } });
     assert.equal(moviePartial.status, 206);

@@ -20,22 +20,37 @@ export function crateTitles(object: Object3D): string[] {
   return [];
 }
 
+const STATION_ROLES = new Set([
+  "dj-desk",
+  "roland-909",
+  "pioneer-djm-600",
+  "korg-esx-1",
+  "marantz-pm6006",
+  "marantz-dv4400",
+  "hyllis",
+  "ddj-sb3",
+  "stanton-m203",
+  "wall-tv",
+  "lamp",
+  "sony-wh1000xm4",
+  "cd-rack",
+  "vinyl-crate",
+]);
+
 export function handleRoomRole(role: string, shelf: ShelfState, titles: string[]): boolean {
   if (role === "vinyl-crate") {
+    shelf.focusStation("vinyl-crate");
     shelf.openCrate(titles);
     return true;
   }
   if (role === "cd-rack") {
+    shelf.focusStation("cd-rack");
     shelf.openDiscs();
     return true;
   }
-  if (role === "ddj-sb3") {
-    shelf.focusModel("pioneer-ddj-sb3");
-    return true;
-  }
-  if (role === "stanton-m203") {
-    shelf.focusModel("stanton-m203");
-    return true;
+  if (STATION_ROLES.has(role)) {
+    shelf.focusStation(role);
+    return role !== "lamp";
   }
   return false;
 }

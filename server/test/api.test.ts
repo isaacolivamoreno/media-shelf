@@ -280,6 +280,19 @@ test("rejects bad images, private urls, and empty titles", async () => {
   });
 });
 
+test("preview search rejects an empty query", async () => {
+  await withServer("", async (base) => {
+    const missing = await fetch(`${base}/api/music/preview`);
+    assert.equal(missing.status, 400);
+    const unmatched = await fetch(`${base}/api/music/preview?q=${encodeURIComponent("zzzz-no-such-record-xyz-123")}`);
+    assert.equal(unmatched.status, 200);
+    const body = (await unmatched.json()) as { available?: boolean; streamUrl?: string };
+    if (!body.streamUrl) assert.equal(body.available, false);
+    const blocked = await fetch(`${base}/api/music/preview-audio?url=${encodeURIComponent("https://example.com/song.m4a")}`);
+    assert.equal(blocked.status, 400);
+  });
+});
+
 test("sample items can be cleared and restored", async () => {
   await withServer("", async (base) => {
     const removed = await json<{ deleted: number }>(await fetch(`${base}/api/media/samples`, { method: "DELETE" }));

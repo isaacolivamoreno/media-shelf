@@ -166,6 +166,7 @@ export function VinylOnBooth({
     return point;
   }, [built]);
   const drag = useRef<THREE.Object3D | null>(null);
+  const pending = useRef<{ role: string; control: THREE.Object3D; x: number; y: number; pointerId: number; travel: number } | null>(null);
   const { camera, gl } = useThree();
 
   useEffect(() => {
@@ -200,6 +201,10 @@ export function VinylOnBooth({
 
   useEffect(() => {
     const move = (event: PointerEvent) => {
+      const pendingHit = pending.current;
+      if (pendingHit && pendingHit.pointerId === event.pointerId) {
+        pendingHit.travel = Math.max(pendingHit.travel, Math.hypot(event.clientX - pendingHit.x, event.clientY - pendingHit.y));
+      }
       const control = drag.current;
       if (control && (control.userData.role === "vinyl-crate" || control.userData.role === "cd-rack" || control.userData.role === "ddj-sb3" || control.userData.role === "stanton-m203")) return;
       if (!control || !mixer) return;
@@ -224,16 +229,37 @@ export function VinylOnBooth({
         mixer.setTrim(control.userData.role === "fader-a" ? "a" : "b", (local.z - bot) / span);
       }
     };
-    const up = () => {
+    const up = (event: PointerEvent) => {
       drag.current = null;
+      delete gl.domElement.dataset.roomControl;
+      const hit = pending.current;
+      if (!hit || hit.pointerId !== event.pointerId) return;
+      pending.current = null;
+      const travel = Math.max(hit.travel, Math.hypot(event.clientX - hit.x, event.clientY - hit.y));
+      if (travel > 6) return;
+      if (state && handleRoomRole(hit.role, state, crateTitles(hit.control))) return;
+      if (!mixer) return;
+      if (hit.role === "lamp") {
+        mixer.toggleLamp();
+        return;
+      }
+      if (hit.role === "deck-a" || hit.role === "fader-a") mixer.setFocus("a");
+      if (hit.role === "deck-b" || hit.role === "fader-b") mixer.setFocus("b");
+    };
+    const cancel = () => {
+      pending.current = null;
+      drag.current = null;
+      delete gl.domElement.dataset.roomControl;
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
     return () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
     };
-  }, [camera, gl, mixer]);
+  }, [camera, gl, mixer, state]);
 
   useFrame(({ clock }) => {
     if (!mixer) return;
@@ -259,16 +285,15 @@ export function VinylOnBooth({
           const control = roleOf(event.object);
           const role = control?.userData.role;
           if (!control || typeof role !== "string") return;
-          event.stopPropagation();
-          if (state && handleRoomRole(role, state, crateTitles(control))) return;
-          if (!mixer) return;
-          if (role === "lamp") {
-            mixer.toggleLamp();
+          if (role === "crossfader" || role === "fader-a" || role === "fader-b") {
+            event.stopPropagation();
+            drag.current = control;
+            gl.domElement.dataset.roomControl = "1";
+            if (role === "fader-a") mixer?.setFocus("a");
+            if (role === "fader-b") mixer?.setFocus("b");
             return;
           }
-          if (role === "deck-a" || role === "fader-a") mixer.setFocus("a");
-          if (role === "deck-b" || role === "fader-b") mixer.setFocus("b");
-          if (role === "crossfader" || role === "fader-a" || role === "fader-b") drag.current = control;
+          pending.current = { role, control, x: event.clientX, y: event.clientY, pointerId: event.pointerId, travel: 0 };
         }}
       />
       <group position={[jacketAt.x, jacketAt.y, jacketAt.z]}>
