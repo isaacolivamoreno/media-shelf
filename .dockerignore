@@ -3,8 +3,17 @@ node_modules
 dist
 **/dist
 data
+music
+movies
 .git
+.gitignore
 .env
+.env.*
+!.env.example
 *.log
 *.md
 !README.md
+.DS_Store
+coverage
+*.tsbuildinfo
+screenshots

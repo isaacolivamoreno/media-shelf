@@ -25,7 +25,7 @@ import {
 import { HttpError, asyncRoute, clip } from "./http.ts";
 import { cleanupStaleImports, ensureUploads, safeStoredName } from "./images.ts";
 import { downloadPublic } from "./remote.ts";
-import { listTracks, rescanLibrary, streamMovie, streamTrack } from "./library.ts";
+import { inspectRoot, listTracks, rescanLibrary, streamMovie, streamTrack } from "./library.ts";
 import { findPreview, streamPreview } from "./preview.ts";
 import {
   createItem,
@@ -101,6 +101,11 @@ export async function createApp(options: {
     next();
   });
   app.use(express.json({ limit: "1mb" }));
+  // API answers describe the live catalog, so never let a browser or proxy reuse an old one.
+  app.use("/api", (_req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
 
   function unlocked(req: Request): boolean {
     if (!passcode) return true;
@@ -116,7 +121,18 @@ export async function createApp(options: {
   }
 
   app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, seeded });
+    res.setHeader("Cache-Control", "no-store");
+    let database = true;
+    try {
+      db.prepare("SELECT 1").get();
+    } catch {
+      database = false;
+    }
+    const library = {
+      music: inspectRoot(ctx.musicDir).status,
+      movies: inspectRoot(ctx.moviesDir).status,
+    };
+    res.status(database ? 200 : 503).json({ ok: database, seeded, database: database ? "ok" : "error", library });
   });
 
   app.get("/api/auth/status", (req, res) => {
@@ -373,12 +389,46 @@ export async function createApp(options: {
   });
 
   if (options.clientDist && fs.existsSync(path.join(options.clientDist, "index.html"))) {
-    const dist = options.clientDist;
-    app.use(express.static(dist, { index: false, maxAge: "1h" }));
+    const dist = path.resolve(options.clientDist);
+    const assetsDir = path.join(dist, "assets") + path.sep;
+    // Hashed build files under /assets never change name without changing
+    // content, so they can be cached for a year. Everything else, including
+    // index.html, must be revalidated so a rebuilt container is picked up.
+    app.use(
+      express.static(dist, {
+        index: false,
+        setHeaders(res, filePath) {
+          if (filePath.startsWith(assetsDir)) {
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          } else {
+            res.setHeader("Cache-Control", "no-cache");
+          }
+        },
+      }),
+    );
+    const sendIndex = (res: Response) => {
+      res.setHeader("Cache-Control", "no-cache");
+      res.sendFile(path.join(dist, "index.html"), {
+        cacheControl: false,
+        headers: { "Cache-Control": "no-cache" },
+      });
+    };
     app.use((req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") return next();
       if (req.path.startsWith("/api") || req.path.startsWith("/media")) return next();
-      res.sendFile(path.join(dist, "index.html"));
+      // A missing hashed asset must be a 404, not the HTML page. Returning HTML
+      // for an old /assets/*.js makes the browser fail to run the app after a
+      // redeploy, and a cached HTML answer for a script URL makes it worse.
+      if (req.path === "/assets" || req.path.startsWith("/assets/")) {
+        res.status(404).setHeader("Cache-Control", "no-store").type("text/plain").send("Not found.");
+        return;
+      }
+      // Other requests for a file name that does not exist are 404 too.
+      if (path.extname(req.path)) {
+        res.status(404).setHeader("Cache-Control", "no-store").type("text/plain").send("Not found.");
+        return;
+      }
+      sendIndex(res);
     });
   }
 

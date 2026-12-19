@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createApp } from "./app.ts";
+import { inspectRoot } from "./library.ts";
 
 function hereDir(): string {
   if (typeof __dirname === "string" && __dirname) return __dirname;
@@ -45,10 +46,28 @@ async function main() {
   const clientDist = path.join(repoRoot, "client/dist");
   const musicDir = process.env.MUSIC_DIR || "";
   const moviesDir = process.env.MOVIES_DIR || "";
-  const { app, close } = await createApp({ dataDir, passcode, clientDist, musicDir, moviesDir });
+  if (!fs.existsSync(path.join(clientDist, "index.html"))) {
+    console.warn(`No built site found at ${clientDist}. Only the API will be served. Run npm run build.`);
+  }
+  let created: Awaited<ReturnType<typeof createApp>>;
+  try {
+    created = await createApp({ dataDir, passcode, clientDist, musicDir, moviesDir });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    console.error(`Media Shelf could not start: ${detail}`);
+    console.error(`Data directory: ${dataDir}. Make sure it exists and is writable by the container user.`);
+    process.exit(1);
+  }
+  const { app, close } = created;
   const server = app.listen(port, "0.0.0.0", () => {
     console.log(`Media Shelf listening on http://0.0.0.0:${port}`);
     console.log(`Data directory: ${dataDir}`);
+    for (const [name, dir] of [["MUSIC_DIR", musicDir], ["MOVIES_DIR", moviesDir]] as const) {
+      const state = inspectRoot(dir);
+      if (state.status === "unset") console.log(`${name}: not set`);
+      else if (state.status === "ok") console.log(`${name}: ${state.root}`);
+      else console.warn(`${name}: ${path.resolve(dir)} is ${state.status}. Scanning will keep the items already on the shelf.`);
+    }
     console.log(
       passcode.trim()
         ? "Passcode protection: on"
@@ -61,11 +80,17 @@ async function main() {
       close();
       process.exit(0);
     });
+    // Browsers and the tunnel keep idle connections open. Close them so a
+    // redeploy does not wait for the timeout before the new container starts.
+    server.closeIdleConnections();
     setTimeout(() => process.exit(0), 5000).unref();
   }
 
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);
+  process.on("unhandledRejection", (reason) => {
+    console.error("Unhandled promise rejection:", reason);
+  });
 }
 
 main().catch((error) => {

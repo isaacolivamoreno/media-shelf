@@ -91,6 +91,10 @@ export interface LibraryScanSide {
   added: number;
   updated: number;
   removed: number;
+  /** True when the folder was missing, unreadable, or looked unmounted, so nothing on the shelf changed. */
+  skipped?: boolean;
+  /** Human readable note about a folder that was skipped or partly unreadable. */
+  warning?: string;
 }
 
 export interface LibraryScanResult {

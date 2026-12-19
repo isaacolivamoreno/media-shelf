@@ -59,3 +59,28 @@ NAS_MOVIES_PATH=/volume1/movies
 On the shelf, open More and choose Rescan NAS Music. That one action scans both folders. Audio files (`.mp3`, `.flac`, `.m4a`, `.wav`, `.ogg`, `.aac`, `.opus`) become vinyl albums. Video files (`.mp4`, `.m4v`, `.webm`, `.mov`, `.mkv`) become movies. A name like `Blade Runner (1982).mp4` becomes the title Blade Runner and the year 1982. Folder art named `cover`, `folder`, `front`, `album`, or `poster` is used as the sleeve. Browsers play `.mp4` and `.webm` reliably. `.mkv` and `.mov` are shelved, and playback depends on the browser.
 
 Rescan needs the passcode when `ADMIN_PASSCODE` is set. Playback does not. A title you edit by hand is left alone on the next rescan.
+
+## Updating after a change
+
+Copy the new files into this project directory, then rebuild the image and recreate the container:
+
+```bash
+docker compose up -d --build --force-recreate
+```
+
+`--build` makes Docker build a fresh image from the files on disk. Without it, Compose can restart the old image, and the site looks unchanged. Check which version is running:
+
+```bash
+docker compose ps
+curl -fsS http://127.0.0.1:8090/api/health
+```
+
+The health answer includes `"database":"ok"` and a `library` block that says whether the music and movie folders are `ok`, `missing`, `unreadable`, or `unset`.
+
+If the container is new but the browser still shows the old site, the browser is holding an old copy. The server sends `index.html` with `Cache-Control: no-cache`, so a normal reload picks up the new build. The files under `/assets/` have hashed names and are cached for a year, which is safe because a new build gives them new names. A request for an `/assets/` file that no longer exists returns 404 instead of the HTML page. If an old page still appears, do a hard reload, or clear the site data for the hostname. If Cloudflare caches HTML for the hostname, purge that cache too.
+
+The catalog in `./data` is kept across rebuilds. Do not delete that folder when you update.
+
+## If a share is not mounted
+
+When a bind mount source is missing, Docker creates an empty folder in its place. A rescan that finds no audio or video files in a library that already has scanned items keeps those items and returns a `warning` for that side instead of removing them. A folder that is missing or unreadable is treated the same way. The server log prints the warning, and `/api/health` shows the folder state.

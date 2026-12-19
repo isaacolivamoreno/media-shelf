@@ -47,8 +47,20 @@ export type LibraryFileRow = {
 
 export function openDatabase(file: string): ShelfDb {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const db = new Database(file);
-  db.pragma("journal_mode = DELETE");
+  let db: ShelfDb;
+  try {
+    db = new Database(file);
+    // Wait briefly for a lock instead of failing at once, for example while a
+    // previous container is still shutting down during a redeploy.
+    db.pragma("busy_timeout = 5000");
+    db.pragma("journal_mode = DELETE");
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `Could not open the shelf database at ${file}: ${detail}. Check that DATA_DIR is a writable folder and that shelf.sqlite is not damaged.`,
+      { cause: error },
+    );
+  }
   db.pragma("foreign_keys = ON");
   db.exec(`
     CREATE TABLE IF NOT EXISTS media (
