@@ -274,7 +274,7 @@ export function VinylOnBooth({
   }, [built, state?.crateVinyls, state?.crateIndex]);
 
   useFrame(({ clock }, delta) => {
-    built.animateCrate?.(delta, Boolean(state?.crateMode));
+    built.animateCrate?.(delta, Boolean(state?.crateMode), state?.crateScrub.current.cursor);
     const sim = built.group.userData.sim as SimController | undefined;
     if (sim) {
       const musicPlaying = Boolean(mixer && (mixer.decks.a.playing || mixer.decks.b.playing));

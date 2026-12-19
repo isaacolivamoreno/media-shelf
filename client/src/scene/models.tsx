@@ -73,7 +73,7 @@ export function MediaModel(props: ModelProps) {
   if (props.item.type === "vinyl" && props.focused) {
     return <VinylOnBooth reduceMotion={props.reduceMotion} texSize={props.texSize} />;
   }
-  if (props.item.type === "vinyl") return <Vinyl {...props} />;
+  if (props.item.type === "vinyl" || props.item.type === "digital") return <Vinyl {...props} />;
   if (props.item.type === "cd") return <CompactDisc {...props} />;
   if (props.item.type === "cassette") return <Cassette {...props} />;
   return <KeepCase {...props} />;

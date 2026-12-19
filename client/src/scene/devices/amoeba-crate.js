@@ -1201,11 +1201,37 @@ export function createDeviceModel(THREE) {
     return Array.isArray(mesh?.material) ? mesh.material[4] : null;
   });
   let currentActiveSlot = -1;
+  let currentWindowStart = 0;
+
+  // Keep crate cover textures inside the mobile WebGL budget (512px on phones and tablets).
+  const coverMaxDim = typeof window !== 'undefined' &&
+    (window.matchMedia?.('(pointer: coarse)').matches || Math.min(window.innerWidth, window.innerHeight) <= 820)
+    ? 512
+    : 1024;
+
+  function shrinkCover(tex) {
+    const img = tex.image;
+    if (!img || typeof img.width !== 'number' || typeof document === 'undefined') return;
+    const w = img.width;
+    const h = img.height;
+    if (w <= coverMaxDim && h <= coverMaxDim) return;
+    const scale = coverMaxDim / Math.max(w, h);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(h * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    tex.image = canvas;
+    tex.needsUpdate = true;
+  }
 
   function loadCoverTex(url) {
     if (!texLoader || !url) return null;
     if (coverTexCache.has(url)) return coverTexCache.get(url);
-    const tex = texLoader.load(url);
+    const tex = texLoader.load(url, (loaded) => shrinkCover(loaded));
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.generateMipmaps = false;
     tex.minFilter = THREE.LinearFilter;
@@ -1238,6 +1264,7 @@ export function createDeviceModel(THREE) {
       ? Math.max(0, Math.min(list.length - slotCount, clampedActive - Math.floor(slotCount / 3)))
       : 0;
     currentActiveSlot = clampedActive - windowStart;
+    currentWindowStart = windowStart;
 
     for (let i = 0; i < slotCount; i++) {
       const rec = records[i];
@@ -1285,8 +1312,13 @@ export function createDeviceModel(THREE) {
     }
   }
 
-  function animateCrate(dt, browsing) {
-    const k = 1 - Math.exp(-10 * Math.min(dt || 0.016, 0.05));
+  // cursorSlot is the fractional position of the active record in slot space, so the
+  // lift follows a scroll or swipe continuously instead of jumping sleeve to sleeve.
+  function animateCrate(dt, browsing, cursorSlot) {
+    const k = 1 - Math.exp(-11 * Math.min(dt || 0.016, 0.05));
+    const cursor = typeof cursorSlot === 'number' && Number.isFinite(cursorSlot)
+      ? cursorSlot - currentWindowStart
+      : currentActiveSlot;
     for (let i = 0; i < records.length; i++) {
       const rec = records[i];
       const restPos = rec.userData.restPosition;
@@ -1298,14 +1330,26 @@ export function createDeviceModel(THREE) {
       let targetRotX = restRotX;
 
       if (browsing && currentActiveSlot >= 0) {
-        if (i < currentActiveSlot) {
-          targetRotX = 0.22;
-          targetZ = Math.min(INNER_D / 2 - 0.012, restPos.z + 0.024);
-        } else if (i === currentActiveSlot) {
-          targetY = restPos.y + 0.165;
-          targetZ = Math.min(INNER_D / 2 - 0.016, restPos.z + 0.014);
-          targetRotX = -0.02;
+        const rel = i - cursor;
+        const dist = Math.abs(rel);
+        // The record under the cursor rises out of the crate and squares up to the camera.
+        const lift = Math.max(0, 1 - dist / 0.9);
+        const eased = lift * lift * (3 - 2 * lift);
+        targetY = restPos.y + eased * 0.19;
+        if (eased > 0) targetRotX = restRotX + (-0.01 - restRotX) * eased;
+        // Sleeves in front of the active record tip forward toward the viewer, fanning open.
+        if (rel < 0) {
+          const fan = Math.min(1, -rel / 1.15);
+          const fanEase = fan * fan * (3 - 2 * fan);
+          targetRotX = targetRotX + (0.34 - targetRotX) * fanEase;
+          targetZ = restPos.z + 0.03 * fanEase;
+          targetZ = Math.min(INNER_D / 2 - 0.012, targetZ);
+        } else if (rel > 0 && dist < 2.2) {
+          // Sleeves just behind lean back a touch so the popped record stands clear.
+          const back = Math.max(0, 1 - (dist - 0.9) / 1.3) * (dist >= 0.9 ? 1 : 0);
+          targetRotX = restRotX - 0.05 * back;
         }
+        if (eased > 0) targetZ = Math.min(INNER_D / 2 - 0.016, restPos.z + 0.016 * eased + (rel < 0 ? 0 : 0));
       }
 
       rec.position.y += (targetY - rec.position.y) * k;

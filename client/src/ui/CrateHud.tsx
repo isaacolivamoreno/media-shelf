@@ -1,4 +1,4 @@
-import { useEffect, useRef, type TouchEvent } from "react";
+import { useEffect, useRef } from "react";
 import type { DiscogsStatus, MediaItem } from "../../../shared/types";
 
 interface CrateHudProps {
@@ -48,50 +48,6 @@ export function CrateHud({
 }: CrateHudProps) {
   const active = vinyls[activeIndex] ?? null;
   const listRef = useRef<HTMLDivElement>(null);
-  const wheelLock = useRef(0);
-  const touchStart = useRef<{ x: number; y: number } | null>(null);
-
-  useEffect(() => {
-    const container = listRef.current;
-    if (!container || !active) return;
-    const btn = container.querySelector<HTMLButtonElement>(`button[data-vinyl-id="${active.id}"]`);
-    btn?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [active?.id]);
-
-  useEffect(() => {
-    const onWheel = (event: WheelEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest(".crate-list, input, textarea")) return;
-      if (vinyls.length <= 1) return;
-      const now = performance.now();
-      if (now - wheelLock.current < 130) return;
-      const dominant = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
-      if (Math.abs(dominant) < 12) return;
-      wheelLock.current = now;
-      onStep(dominant > 0 ? 1 : -1);
-    };
-    window.addEventListener("wheel", onWheel, { passive: true });
-    return () => window.removeEventListener("wheel", onWheel);
-  }, [onStep, vinyls.length]);
-
-  function onTouchStart(event: TouchEvent<HTMLDivElement>) {
-    const touch = event.touches[0];
-    if (!touch) return;
-    touchStart.current = { x: touch.clientX, y: touch.clientY };
-  }
-
-  function onTouchEnd(event: TouchEvent<HTMLDivElement>) {
-    const start = touchStart.current;
-    touchStart.current = null;
-    const touch = event.changedTouches[0];
-    if (!start || !touch) return;
-    const dx = touch.clientX - start.x;
-    const dy = touch.clientY - start.y;
-    if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      onStep(dx < 0 ? 1 : -1);
-    }
-  }
-
   const activeIsPlaying = Boolean(active && playingId === active.id && isPlaying);
   const labelLine = active
     ? [active.label || active.edition, active.catalogNumber && !active.edition.includes(active.catalogNumber) ? active.catalogNumber : ""]
@@ -103,15 +59,13 @@ export function CrateHud({
     <aside
       className="crate-hud"
       aria-label="Amoeba vinyl crate browser"
-      onTouchStart={onTouchStart}
-      onTouchEnd={onTouchEnd}
     >
       <div className="crate-hud-head">
         <div>
           <span className="crate-kicker">Amoeba Music Crate</span>
           <strong>
             {vinyls.length > 0
-              ? `${activeIndex + 1} of ${vinyls.length}${search.trim() ? ` (${totalVinyls} total)` : " vinyls"}`
+              ? `${activeIndex + 1} / ${vinyls.length}${search.trim() ? ` (${totalVinyls} total)` : ""}`
               : "No matching vinyls"}
           </strong>
         </div>
@@ -258,7 +212,7 @@ export function CrateHud({
             ? `Discogs (@${discogsStatus.username}): ${formatSyncStamp(discogsStatus.lastSyncedAt)}`
             : "Set DISCOGS_TOKEN on your NAS to auto-sync Discogs"}
         </span>
-        <span className="crate-tip">Arrows, scroll, or tap a sleeve to flip</span>
+        <span className="crate-tip">Scroll, swipe, or use arrows to flip. Tap the raised record to play</span>
       </div>
     </aside>
   );

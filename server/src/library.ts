@@ -326,7 +326,7 @@ type PlanFile = {
 type Plan = {
   key: string;
   kind: "album" | "movie";
-  type: "vinyl" | "movie";
+  type: "digital" | "movie";
   title: string;
   creator: string;
   year: number | null;
@@ -378,11 +378,11 @@ async function planAlbums(root: string): Promise<PlanResult> {
     plans.push({
       key,
       kind: "album",
-      type: "vinyl",
+      type: "digital",
       title: clipText(album, 180) || clipText(path.basename(tracks[0]?.dir || root), 180) || "Untitled Album",
       creator: clipText(creator, 180),
       year,
-      format: '12" LP',
+      format: "Digital Album",
       notes: `Scanned from the NAS music library. ${tracks.length} track${tracks.length === 1 ? "" : "s"}.`,
       art,
       files: tracks.map((track) => ({
@@ -541,7 +541,7 @@ async function applyPlans(
           notes: plan.notes,
           cover_front: cover?.name ?? null,
           front_generated: cover ? (cover.generated ? 1 : 0) : 0,
-          disc_color: plan.type === "vinyl" ? "#161616" : null,
+          disc_color: null,
           library_key: plan.key,
           library_cover: cover && !cover.generated ? 1 : 0,
           library_kind: kind,
