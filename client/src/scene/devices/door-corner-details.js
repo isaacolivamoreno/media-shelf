@@ -401,8 +401,8 @@ function makeMaterials(THREE) {
     panel: new THREE.MeshStandardMaterial({ color: '#eeece8', roughness: 0.46, metalness: 0.0 }),
     groove: new THREE.MeshStandardMaterial({ color: '#cfcbc4', roughness: 0.6 }),
     bevel: new THREE.MeshStandardMaterial({ color: '#e4e1db', roughness: 0.5 }),
-    nickel: new THREE.MeshStandardMaterial({ color: '#d5dae1', roughness: 0.3, metalness: 0.55 }),
-    nickelDark: new THREE.MeshStandardMaterial({ color: '#8d939c', roughness: 0.35, metalness: 0.8 }),
+    nickel: new THREE.MeshStandardMaterial({ color: '#e8edf2', roughness: 0.22, metalness: 0.72 }),
+    nickelDark: new THREE.MeshStandardMaterial({ color: '#b8c0ca', roughness: 0.28, metalness: 0.78 }),
     hook: new THREE.MeshStandardMaterial({ color: '#151517', roughness: 0.45, metalness: 0.3 }),
     plate: new THREE.MeshStandardMaterial({ color: '#f7f6f3', roughness: 0.38 }),
     slot: new THREE.MeshStandardMaterial({ color: '#b9b6b0', roughness: 0.5 }),
@@ -756,7 +756,7 @@ export function createRightWallCornerDecor(three, opts = {}) {
   );
   smallPic.position.z = inch(0.36);
   add(small, smallPic, 'small-print-image');
-  small.position.set(-1.2, inch(55), 0);
+  small.position.set(-1.24, inch(57.5), 0);
   g.add(small);
 
   const street = new THREE.Group();
@@ -767,13 +767,15 @@ export function createRightWallCornerDecor(three, opts = {}) {
   );
   streetPic.position.z = inch(0.08);
   add(street, streetPic, 'street-photo-image');
-  street.position.set(-1.02, inch(40.5), 0);
+  street.position.set(-1.78, inch(37.5), 0);
   g.add(street);
 
-  const stool = stepStool(THREE, M);
-  stool.position.set(-1.2, 0, inch(7.2));
-  stool.rotation.y = -0.08;
-  g.add(stool);
+  if (opts.stepStool !== false) {
+    const stool = stepStool(THREE, M);
+    stool.position.set(-1.2, 0, inch(7.2));
+    stool.rotation.y = -0.08;
+    g.add(stool);
+  }
 
   if (opts.paperBag !== false) {
     const bag = laundryBag(THREE);
@@ -813,3 +815,12 @@ export function createDoorCornerDetails(THREE, opts = {}) {
 }
 
 export default createDoorCornerDetails;
+
+/**
+ * Standalone weathered 2-tier step stool in listening-room units (y = 0 on floor).
+ */
+export function createWeatheredStepStool(three) {
+  THREE = three;
+  const M = makeMaterials(THREE);
+  return stepStool(THREE, M);
+}

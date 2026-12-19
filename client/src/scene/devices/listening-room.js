@@ -6,6 +6,16 @@
 // bed wall at z = +4.90, ceiling at y = 2.75.
 // All walls & ceiling use THREE.FrontSide facing into the room so exterior orbiting never blocks the camera.
 
+import { createStainlessTrashCan, ROOM_UNITS_PER_METRE } from './stainless-trash-can.js';
+import { createStarcasterGuitarAndAmp } from './starcaster-guitar-amp.js';
+import { createSingerHeavyDuty } from './singer-heavy-duty.js';
+import { createDysonPurifier } from './dyson-purifier.js';
+import { createGremlinFragranceSet, createHironoAndLighter, createRedPortraitPainting } from './room-decor-props.js';
+import { createDoorCornerDetails, createWeatheredStepStool } from './door-corner-details.js';
+import { createDyvlingeChair, createVintageAreaRug, DYVLINGE_TO_ROOM } from './dyvlinge-chair.js';
+import { createSunsetBackdropTexture } from './window-sunset-view.js';
+import { createSimCharacter } from './sim-character.js';
+
 export const DEVICE_META = {
   id: 'listening-room',
   title: 'Listening Room',
@@ -963,9 +973,10 @@ export function createDeviceModel(THREE) {
   bbRun(BAY_X, BAY_Z2, RIGHT_X, BAY_Z3);
   bbRun(RIGHT_X, BAY_Z3, RIGHT_X, ROOM_FRONT_Z);
   bbRun(RIGHT_X, ROOM_FRONT_Z, LEFT_X, ROOM_FRONT_Z);
-  // -X wall baseboards split around bedroom door (door center z = 1.50, width ~1.04)
+  // -X wall baseboards split around bedroom door and closet door
   bbRun(LEFT_X, ROOM_FRONT_Z, LEFT_X, 2.04);
-  bbRun(LEFT_X, 0.96, LEFT_X, BACK_Z);
+  bbRun(LEFT_X, 0.953, LEFT_X, 0.633);
+  bbRun(LEFT_X, -0.290, LEFT_X, BACK_Z);
 
   // ================================================================ 2. DJ DESK WALL (BACK_Z = -0.62)
 
@@ -1045,35 +1056,6 @@ export function createDeviceModel(THREE) {
 
   // White wall outlet plate below upper shelf
   box(group, inch(4.5), inch(3.2), inch(0.25), matTrim, -0.15, 0.96, BACK_Z + 0.006, 'wall-outlet', false, false);
-
-  // Small car photo taped on wall left of left speaker
-  const carPic = new THREE.Mesh(new THREE.PlaneGeometry(inch(7.5), inch(9.0)), new THREE.MeshStandardMaterial({ map: toTexture(THREE, carPhotoCanvas()), roughness: 0.6 }));
-  carPic.position.set(-1.72, 1.02, BACK_Z + 0.006);
-  add(group, carPic, 'wall-car-photo', false, false);
-
-  const calendar = new THREE.Mesh(
-    new THREE.PlaneGeometry(inch(11), inch(15.5)),
-    new THREE.MeshStandardMaterial({ map: toTexture(THREE, calendarCanvas()), roughness: 0.62 }),
-  );
-  calendar.position.set(-1.72, 1.68, BACK_Z + 0.008);
-  add(group, calendar, 'wall-calendar', false, false);
-
-  const miniPaint = new THREE.Mesh(
-    new THREE.PlaneGeometry(inch(4.2), inch(4.2)),
-    new THREE.MeshStandardMaterial({ map: toTexture(THREE, miniDeskCanvas()), roughness: 0.7 }),
-  );
-  miniPaint.position.set(-1.18, 1.52, BACK_Z + 0.006);
-  add(group, miniPaint, 'wall-mini-painting', false, false);
-
-  // White wall air vent near floor behind Amoeba crate
-  const vent = new THREE.Group();
-  vent.name = 'wall-vent';
-  box(vent, inch(14), inch(8.5), inch(0.5), matTrim, 0, 0, 0, 'vent-frame', false, false);
-  for (let i = 0; i < 6; i++) {
-    box(vent, inch(12.2), inch(0.35), inch(0.55), new THREE.MeshStandardMaterial({ color: '#c8c6c0', roughness: 0.6 }), 0, -inch(2.8) + i * inch(1.1), inch(0.08), 'vent-louver', false, false);
-  }
-  vent.position.set(-1.68, inch(10), BACK_Z + 0.008);
-  group.add(vent);
 
   // Amoeba Music wooden vinyl crate (left of desk on floor)
   const crate = new THREE.Group();
@@ -1172,14 +1154,11 @@ export function createDeviceModel(THREE) {
   cornerBookcase.position.set(1.98, 0, BACK_Z + cbD / 2 + 0.02);
   group.add(cornerBookcase);
 
-  const trash = new THREE.Group();
+  const trash = createStainlessTrashCan(THREE);
   trash.name = 'step-trash-can';
-  const matSteel = new THREE.MeshStandardMaterial({ color: '#e7eaef', roughness: 0.22, metalness: 0.94 });
-  const canW = inch(6.4), canD = inch(7.6), canH = inch(12.2);
-  box(trash, canW, canH, canD, matSteel, 0, canH / 2, 0, 'trash-body');
-  box(trash, canW + inch(0.25), inch(0.42), canD + inch(0.25), matSteel, 0, canH + inch(0.12), 0, 'trash-lid');
-  box(trash, canW * 0.62, inch(0.18), inch(1.5), matSteel, 0, inch(0.55), canD / 2 + inch(0.35), 'trash-pedal', false);
+  trash.scale.multiplyScalar(ROOM_UNITS_PER_METRE);
   trash.position.set(1.6, 0, 0.32);
+  trash.rotation.y = -0.35;
   group.add(trash);
 
   // Black ergonomic mesh office chair near desk (angled/offset so it doesn't block hero DJ view)
@@ -1231,7 +1210,8 @@ export function createDeviceModel(THREE) {
     bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     bg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     bg.setIndex(idx); bg.computeVertexNormals();
-    const backdrop = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ map: toTexture(THREE, sunsetCanvas()), side: THREE.DoubleSide, toneMapped: false }));
+    const sunsetTex = createSunsetBackdropTexture(THREE, { width: 2048, height: 1024 });
+    const backdrop = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ map: sunsetTex, side: THREE.DoubleSide, toneMapped: false }));
     group.add(backdrop); backdrop.name = 'window-backdrop'; meshCount++;
     group.userData.windowBackdropMesh = backdrop;
     // Warm golden-orange sunset fill from the bay
@@ -1243,7 +1223,7 @@ export function createDeviceModel(THREE) {
   // Bay window frames, clear glass, raised/tilted white Venetian blinds
   const matBlind = new THREE.MeshStandardMaterial({ color: '#f5f3ee', roughness: 0.55 });
   const matClearGlass = new THREE.MeshStandardMaterial({ color: '#fff3de', roughness: 0.06, metalness: 0, transparent: true, opacity: 0.11, depthWrite: false });
-  const bayWindow = (x0, z0, x1, z1, name) => {
+  const bayWindow = (x0, z0, x1, z1, name, blindMode = 'high') => {
     const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
     const nx = -dz / len, nz = dx / len;
     const w = new THREE.Group();
@@ -1258,13 +1238,22 @@ export function createDeviceModel(THREE) {
     glass.position.set(0, sillY + wH / 2, inch(0.08));
     add(w, glass, 'window-glass', false, false);
     box(w, wW - inch(0.4), inch(1.5), inch(1.7), matBlind, 0, sillY + wH - inch(0.75), inch(1.1), 'blind-headrail', false);
-    const n = 18;
+
+    // Per-panel blind height & tilt matching Isaac's 3-panel bay window:
+    // left = open stacked at top, center = pulled high, right = lowered tilted slats
+    const n = blindMode === 'lowered' ? 32 : blindMode === 'open' ? 8 : 12;
+    const tilt = blindMode === 'lowered' ? 0.52 : 0.14;
+    const topY = sillY + wH - inch(1.9);
+    const botY = blindMode === 'lowered'
+      ? sillY + wH * 0.16
+      : blindMode === 'open'
+        ? sillY + wH - inch(5.0)
+        : sillY + wH * 0.78;
     const slats = new THREE.InstancedMesh(new THREE.BoxGeometry(wW - inch(1.0), inch(0.1), inch(1.7)), matBlind, n);
     slats.name = 'blind-slats';
-    const qs = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.24, 0, 0));
-    const topY = sillY + wH - inch(2.0), botY = sillY + wH * 0.56;
+    const qs = new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, 0, 0));
     for (let i = 0; i < n; i++) {
-      const y = topY - (i / (n - 1)) * (topY - botY);
+      const y = topY - (i / Math.max(1, n - 1)) * (topY - botY);
       m4.compose(new THREE.Vector3(0, y, inch(1.1)), qs, sc);
       slats.setMatrixAt(i, m4);
     }
@@ -1276,7 +1265,7 @@ export function createDeviceModel(THREE) {
       ladder.position.set(cx, (topY + botY) / 2, inch(1.22));
       add(w, ladder, 'blind-ladder', false, false);
     }
-    const pullLen = cordSpan + inch(10);
+    const pullLen = Math.max(cordSpan + inch(10), inch(18));
     const pull = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, pullLen, 5), cordMat);
     pull.position.set(wW * 0.4, topY - pullLen / 2 + inch(0.4), inch(1.4));
     add(w, pull, 'blind-pull', false, false);
@@ -1287,9 +1276,9 @@ export function createDeviceModel(THREE) {
     w.position.set((x0 + x1) / 2 + nx * 0.004, 0, (z0 + z1) / 2 + nz * 0.004);
     group.add(w);
   };
-  bayWindow(RIGHT_X, BAY_Z0, BAY_X, BAY_Z1, 'bay-window-left');
-  bayWindow(BAY_X, BAY_Z1, BAY_X, BAY_Z2, 'bay-window-center');
-  bayWindow(BAY_X, BAY_Z2, RIGHT_X, BAY_Z3, 'bay-window-right');
+  bayWindow(RIGHT_X, BAY_Z0, BAY_X, BAY_Z1, 'bay-window-left', 'open');
+  bayWindow(BAY_X, BAY_Z1, BAY_X, BAY_Z2, 'bay-window-center', 'high');
+  bayWindow(BAY_X, BAY_Z2, RIGHT_X, BAY_Z3, 'bay-window-right', 'lowered');
 
   // Floating matte-black vinyl display shelf right above center bay window: 6 real leaning sleeves
   // (left to right: Samurai Champloo departure, MF DOOM MM..FOOD, Daft Punk Alive 1997, Portishead Dummy, Sonido Perro, OutKast ATLiens)
@@ -1346,16 +1335,21 @@ export function createDeviceModel(THREE) {
   }
 
   // Vintage dark patterned Persian-style rug in the bay window nook
-  const bayRug = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.15, 2.35),
-    new THREE.MeshStandardMaterial({ map: toTexture(THREE, persianRugCanvas(false)), roughness: 0.94 }),
-  );
-  bayRug.rotation.x = -Math.PI / 2;
+  const bayRug = createVintageAreaRug(THREE, 1.15 * 0.889, 2.35 * 0.889);
+  bayRug.name = 'bay-persian-rug';
+  bayRug.scale.multiplyScalar(DYVLINGE_TO_ROOM);
   bayRug.position.set(2.38, 0.012, 1.85);
-  bayRug.material.polygonOffset = true;
-  bayRug.material.polygonOffsetFactor = -1;
-  bayRug.material.polygonOffsetUnits = -1;
-  add(group, bayRug, 'bay-persian-rug', false, true);
+  bayRug.traverse((n) => {
+    if (n.isMesh && n.material) {
+      const mats = Array.isArray(n.material) ? n.material : [n.material];
+      mats.forEach((m) => {
+        m.polygonOffset = true;
+        m.polygonOffsetFactor = -1;
+        m.polygonOffsetUnits = -1;
+      });
+    }
+  });
+  group.add(bayRug);
 
   // Small square dark-top / silver-metal-leg coffee table in center of bay nook
   {
@@ -1374,36 +1368,22 @@ export function createDeviceModel(THREE) {
     group.add(ct);
   }
 
-  // TWO matching dark-grey/charcoal tufted mid-century swivel lounge chairs on 4-star chrome bases
+  // TWO IKEA DYVLINGE corduroy swivel lounge chairs facing each other across the bay coffee table
   const loungeChair = new THREE.Group();
   loungeChair.name = 'lounge-chair';
-  const matCharcoal = new THREE.MeshStandardMaterial({ color: '#27292e', roughness: 0.88 });
-  const buildSwivelChair = (px, pz, rotY, tag) => {
-    const ch = new THREE.Group();
-    ch.name = tag;
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(inch(0.9), inch(0.9), inch(10), 10), matChrome);
-    stem.position.y = inch(6.2); add(ch, stem, tag + '-stem');
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      const leg = box(ch, inch(1.1), inch(0.8), inch(13), matChrome, Math.sin(a) * inch(6.2), inch(1.3), Math.cos(a) * inch(6.2), tag + '-leg');
-      leg.rotation.y = a;
-    }
-    // thick rounded charcoal seat cushion
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(inch(24), inch(5.5), inch(21)), matCharcoal);
-    seat.position.set(0, inch(12.5), inch(1.5));
-    seat.rotation.x = -0.08;
-    add(ch, seat, tag + '-seat');
-    // curved tufted backrest
-    const back = new THREE.Mesh(new THREE.BoxGeometry(inch(24), inch(16.5), inch(5.2)), matCharcoal);
-    back.position.set(0, inch(21.5), -inch(8.2));
-    back.rotation.x = -0.26;
-    add(ch, back, tag + '-back');
-    ch.position.set(px, 0, pz);
-    ch.rotation.y = rotY;
-    loungeChair.add(ch);
-  };
-  buildSwivelChair(2.15, 1.02, 0.42, 'lounge-chair-left');
-  buildSwivelChair(2.14, 2.76, 2.78, 'lounge-chair-right');
+  const chairLeft = createDyvlingeChair(THREE);
+  chairLeft.name = 'lounge-chair-left';
+  chairLeft.scale.multiplyScalar(DYVLINGE_TO_ROOM);
+  chairLeft.position.set(2.15, 0, 1.02);
+  chairLeft.rotation.y = 0.42;
+  loungeChair.add(chairLeft);
+
+  const chairRight = createDyvlingeChair(THREE);
+  chairRight.name = 'lounge-chair-right';
+  chairRight.scale.multiplyScalar(DYVLINGE_TO_ROOM);
+  chairRight.position.set(2.14, 0, 2.76);
+  chairRight.rotation.y = 2.78;
+  loungeChair.add(chairRight);
   group.add(loungeChair);
 
   // 2-column arched gleaming chrome wire CD tower (between left & center bay window, behind left chair)
@@ -1481,51 +1461,14 @@ export function createDeviceModel(THREE) {
   }
 
   // Black-and-white Fender Stratocaster electric guitar on floor stand in right bay corner (Photos 5 & 6)
+  // Fender Starcaster guitar + Starcaster 15G practice amp in bay-window corner
   {
-    const gtr = new THREE.Group();
-    gtr.name = 'stratocaster-guitar';
-    const matStratBlack = new THREE.MeshStandardMaterial({ color: '#141518', roughness: 0.16, metalness: 0.15 });
-    const matStratWhite = new THREE.MeshStandardMaterial({ color: '#f2f0ea', roughness: 0.25 });
-    const matMaple = new THREE.MeshStandardMaterial({ color: '#dfc08b', roughness: 0.45 });
-    const matRosewood = new THREE.MeshStandardMaterial({ color: '#3b2418', roughness: 0.55 });
-    // A-frame stand
-    for (const sx of [-1, 1]) {
-      const sLeg = box(gtr, inch(0.8), inch(14), inch(0.8), matBlackMatte, sx * inch(5.5), inch(6.5), -inch(2.5), 'guitar-stand-leg');
-      sLeg.rotation.z = sx * 0.18;
-      box(gtr, inch(0.8), inch(0.8), inch(11), matBlackMatte, sx * inch(5.8), inch(0.6), inch(1.5), 'guitar-stand-foot');
-    }
-    // Guitar body (contoured double-cutaway silhouette)
-    const bodyG = new THREE.Group();
-    const sh = new THREE.Shape();
-    sh.moveTo(0, -inch(9));
-    sh.bezierCurveTo(inch(6.5), -inch(9), inch(7.2), -inch(2), inch(5.0), inch(1.5));
-    sh.bezierCurveTo(inch(7.2), inch(3.5), inch(6.0), inch(8.5), inch(3.2), inch(7.5));
-    sh.bezierCurveTo(inch(2.0), inch(6.2), inch(1.8), inch(4.0), inch(1.0), inch(4.0));
-    sh.lineTo(-inch(1.0), inch(4.0));
-    sh.bezierCurveTo(-inch(1.8), inch(5.0), -inch(2.5), inch(9.5), -inch(4.8), inch(9.5));
-    sh.bezierCurveTo(-inch(7.0), inch(9.0), -inch(7.2), inch(3.5), -inch(5.0), inch(1.2));
-    sh.bezierCurveTo(-inch(7.5), -inch(2.5), -inch(6.5), -inch(9), 0, -inch(9));
-    const bGeo = new THREE.ExtrudeGeometry(sh, { depth: inch(1.7), bevelEnabled: true, bevelThickness: inch(0.25), bevelSize: inch(0.25), bevelSegments: 2 });
-    const body = new THREE.Mesh(bGeo, matStratBlack);
-    body.position.set(0, inch(13), -inch(0.85));
-    add(bodyG, body, 'guitar-body');
-    // White pickguard + 3 single-coil pickups + chrome bridge
-    const pg = new THREE.Mesh(new THREE.CircleGeometry(inch(4.6), 18), matStratWhite);
-    pg.scale.set(0.85, 1.15, 1); pg.position.set(inch(0.6), inch(13.2), inch(1.12));
-    add(bodyG, pg, 'guitar-pickguard', false, false);
-    for (const py of [inch(11.0), inch(13.0), inch(15.0)]) {
-      box(bodyG, inch(2.8), inch(0.65), inch(0.25), matStratWhite, 0, py, inch(1.22), 'guitar-pickup', false, false);
-    }
-    box(bodyG, inch(3.2), inch(1.4), inch(0.35), matChrome, 0, inch(8.6), inch(1.2), 'guitar-bridge', false, false);
-    // Maple neck + rosewood fretboard + headstock
-    box(bodyG, inch(1.8), inch(21), inch(0.85), matMaple, 0, inch(28), inch(0.1), 'guitar-neck');
-    box(bodyG, inch(1.75), inch(20), inch(0.25), matRosewood, 0, inch(27.8), inch(0.6), 'guitar-fretboard', false, false);
-    box(bodyG, inch(3.0), inch(6.5), inch(0.7), matMaple, inch(0.5), inch(41), inch(0.0), 'guitar-headstock');
-    bodyG.rotation.x = -0.18;
-    gtr.add(bodyG);
-    gtr.position.set(2.86, 0, 2.52);
-    gtr.rotation.y = -Math.PI / 2 + 0.22;
-    group.add(gtr);
+    const starcaster = createStarcasterGuitarAndAmp(THREE);
+    starcaster.group.name = 'starcaster-guitar-amp';
+    starcaster.group.scale.multiplyScalar(ROOM_UNITS_PER_METRE);
+    starcaster.group.position.set(2.74, 0, 2.48);
+    starcaster.group.rotation.y = -Math.PI / 2 - 0.35;
+    group.add(starcaster.group);
   }
 
   // ================================================================ 4. OPPOSITE BED WALL (z = 4.90)
@@ -1688,23 +1631,11 @@ export function createDeviceModel(THREE) {
     add(group, mug, 'shelf-mug', false);
     const card = box(group, inch(3.6), inch(4.6), inch(0.25), matTrim, bed.position.x + inch(10), topY + inch(2.3), ROOM_FRONT_Z - inch(2.4), 'shelf-card', false);
     card.rotation.x = 0.14;
-    // Stylized Gremlins figurine
-    const gr = new THREE.Group();
-    const matGrem = new THREE.MeshStandardMaterial({ color: '#6b6258', roughness: 0.72 });
-    box(gr, inch(2.2), inch(3.8), inch(1.6), matGrem, 0, inch(1.9), 0, 'gremlin-body', false);
-    const gHead = new THREE.Mesh(new THREE.SphereGeometry(inch(1.2), 10, 8), matGrem);
-    gHead.position.y = inch(4.4); add(gr, gHead, 'gremlin-head', false);
-    for (const sx of [-1, 1]) {
-      const ear = box(gr, inch(2.4), inch(0.9), inch(0.3), matGrem, sx * inch(1.8), inch(4.6), 0, 'gremlin-ear', false);
-      ear.rotation.z = sx * 0.25;
-    }
-    gr.position.set(bed.position.x - inch(6), topY, ROOM_FRONT_Z - inch(3.0));
-    group.add(gr);
-    // Two amber/dark glass cologne bottles
-    for (const [dx, h, col] of [[-inch(14.5), inch(4.6), '#5c3318'], [-inch(17.2), inch(3.5), '#7a4822']]) {
-      box(group, inch(1.8), h, inch(1.3), new THREE.MeshStandardMaterial({ color: col, roughness: 0.18, metalness: 0.15 }), bed.position.x + dx, topY + h / 2, ROOM_FRONT_Z - inch(3.0), 'cologne-bottle', false);
-      box(group, inch(0.9), inch(0.9), inch(0.9), matBlack, bed.position.x + dx, topY + h + inch(0.45), ROOM_FRONT_Z - inch(3.0), 'cologne-cap', false);
-    }
+    // Suited Brain Gremlin + Aesop Istros, Dossier Spicy Star, Burberry Hero fragrances
+    const gremlinSet = createGremlinFragranceSet(THREE);
+    gremlinSet.group.position.set(bed.position.x - inch(8.5), topY, ROOM_FRONT_Z - inch(3.1));
+    gremlinSet.group.rotation.y = Math.PI;
+    group.add(gremlinSet.group);
   }
 
   // (e) SIGNATURE FRAMELESS MIRROR PANELS wrapping high along +Z wall & around (-X, +Z) corner!
@@ -1732,140 +1663,28 @@ export function createDeviceModel(THREE) {
     }
   }
 
-  // (f) Small red-and-blue portrait painting just right of headboard (-X side of headboard)
+  // (f) Red-and-blue portrait painting just right of headboard (-X side of headboard)
   {
-    const pCanvas = new THREE.Mesh(
-      new THREE.BoxGeometry(inch(13.5), inch(17.5), inch(0.9)),
-      new THREE.MeshStandardMaterial({ map: toTexture(THREE, portraitRedCanvas()), roughness: 0.65 }),
-    );
-    pCanvas.position.set(-1.44, inch(53), ROOM_FRONT_Z - inch(0.5));
-    add(group, pCanvas, 'portrait-red-canvas', false);
+    const redPortrait = createRedPortraitPainting(THREE);
+    redPortrait.group.name = 'portrait-red-canvas';
+    redPortrait.group.position.set(-1.44, inch(53), ROOM_FRONT_Z - inch(0.5));
+    redPortrait.group.rotation.y = Math.PI;
+    group.add(redPortrait.group);
   }
 
-  // (g) Beech A-frame step stool beside the bed, then the Dyson fan
-  const ladder = new THREE.Group();
+  // (g) Weathered wooden 2-tier step stool tucked beside the bed, next to the Dyson purifier
+  const ladder = createWeatheredStepStool(THREE);
   ladder.name = 'step-ladder';
-  {
-    const matBeech = new THREE.MeshStandardMaterial({ map: toTexture(THREE, beechCanvas()), color: '#f0d2ae', roughness: 0.46, metalness: 0.04 });
-    const matBeechDark = new THREE.MeshStandardMaterial({ map: toTexture(THREE, beechCanvas()), color: '#c89662', roughness: 0.55, metalness: 0.03 });
-    const matBrass = new THREE.MeshStandardMaterial({ color: '#c6a15a', roughness: 0.32, metalness: 0.78 });
-    const matBolt = new THREE.MeshStandardMaterial({ color: '#cfd3d8', roughness: 0.28, metalness: 0.82 });
-    const stoolW = inch(16.4);
-    const stoolH = inch(17.6);
-    const footZ = inch(6.4);
-    const topZ = inch(4.3);
-    const railT = inch(0.95);
-    const railW = inch(1.65);
-    const railGeo = (length) => {
-      const r = inch(0.2);
-      const s = new THREE.Shape();
-      const x0 = -railT / 2, y0 = -railW / 2, w = railT, h = railW;
-      s.moveTo(x0 + r, y0);
-      s.lineTo(x0 + w - r, y0);
-      s.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r);
-      s.lineTo(x0 + w, y0 + h - r);
-      s.quadraticCurveTo(x0 + w, y0 + h, x0 + w - r, y0 + h);
-      s.lineTo(x0 + r, y0 + h);
-      s.quadraticCurveTo(x0, y0 + h, x0, y0 + h - r);
-      s.lineTo(x0, y0 + r);
-      s.quadraticCurveTo(x0, y0, x0 + r, y0);
-      const g = new THREE.ExtrudeGeometry(s, { depth: length, bevelEnabled: true, bevelThickness: inch(0.05), bevelSize: inch(0.045), bevelSegments: 2, curveSegments: 2 });
-      g.translate(0, 0, -length / 2);
-      g.rotateX(Math.PI / 2);
-      return g;
-    };
-    const placeRail = (x, z0, z1) => {
-      const a = new THREE.Vector3(x, 0, z0);
-      const b = new THREE.Vector3(x, stoolH - inch(0.35), z1);
-      const dir = b.clone().sub(a);
-      const len = dir.length();
-      const mesh = new THREE.Mesh(railGeo(len), matBeech);
-      mesh.position.copy(a).add(b).multiplyScalar(0.5);
-      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.name = 'stool-rail';
-      ladder.add(mesh);
-    };
-    for (const sx of [-1, 1]) {
-      const x = sx * (stoolW / 2);
-      placeRail(x, footZ, topZ);
-      placeRail(x, -footZ, -topZ);
-      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(inch(0.22), inch(0.22), inch(0.28), 12), matBrass);
-      bolt.rotation.z = Math.PI / 2;
-      bolt.position.set(x + sx * inch(0.15), stoolH - inch(0.55), 0);
-      bolt.name = 'stool-hinge';
-      ladder.add(bolt);
-      const nut = new THREE.Mesh(new THREE.CylinderGeometry(inch(0.16), inch(0.16), inch(0.08), 6), matBolt);
-      nut.rotation.z = Math.PI / 2;
-      nut.position.set(x + sx * inch(0.32), stoolH - inch(0.55), 0);
-      ladder.add(nut);
-    }
-    const tread = (y, zSpan, name) => {
-      const t = y / stoolH;
-      const front = footZ + (topZ - footZ) * t;
-      const back = -footZ + (-topZ + footZ) * t;
-      const depth = (front - back) - inch(1.3);
-      const centerZ = (front + back) / 2;
-      const board = new THREE.Mesh(new THREE.BoxGeometry(stoolW - inch(1.5), inch(0.85), depth), matBeech);
-      board.position.set(0, y, centerZ);
-      board.name = name;
-      board.castShadow = true;
-      board.receiveShadow = true;
-      ladder.add(board);
-      const groove = new THREE.Mesh(new THREE.BoxGeometry(stoolW - inch(3.2), inch(0.12), depth * 0.62), matBeechDark);
-      groove.position.set(0, y + inch(0.42), centerZ);
-      groove.name = name + '-groove';
-      ladder.add(groove);
-      for (const sx of [-1, 1]) {
-        const cleat = new THREE.Mesh(new THREE.BoxGeometry(inch(1.3), inch(0.55), depth * 0.72), matBeechDark);
-        cleat.position.set(sx * (stoolW / 2 - inch(1.7)), y - inch(0.55), centerZ);
-        cleat.name = name + '-cleat';
-        ladder.add(cleat);
-        const screw = new THREE.Mesh(new THREE.CylinderGeometry(inch(0.11), inch(0.11), inch(0.08), 10), matBolt);
-        screw.rotation.z = Math.PI / 2;
-        screw.position.set(sx * (stoolW / 2 - inch(0.55)), y, centerZ);
-        ladder.add(screw);
-      }
-    };
-    tread(inch(7.4), 1, 'stool-step');
-    const topBoard = new THREE.Mesh(
-      new THREE.BoxGeometry(stoolW + inch(0.3), inch(0.95), topZ * 2 + inch(0.7)),
-      matBeech,
-    );
-    topBoard.position.set(0, stoolH, 0);
-    topBoard.name = 'stool-top';
-    topBoard.castShadow = true;
-    topBoard.receiveShadow = true;
-    ladder.add(topBoard);
-    const lip = new THREE.Mesh(
-      new THREE.BoxGeometry(stoolW + inch(0.7), inch(0.28), topZ * 2 + inch(1.15)),
-      matBeechDark,
-    );
-    lip.position.set(0, stoolH - inch(0.35), 0);
-    lip.name = 'stool-lip';
-    ladder.add(lip);
-    ladder.position.set(-1.46, 0.006, ROOM_FRONT_Z - 0.28);
-    ladder.rotation.y = 0.32;
-    group.add(ladder);
-  }
+  ladder.position.set(-1.46, 0.006, ROOM_FRONT_Z - 0.28);
+  ladder.rotation.y = Math.PI + 0.32;
+  group.add(ladder);
 
-  // Dyson bladeless oval tower fan tucked right of ladder in (-X, +Z) corner
-  {
-    const dyson = new THREE.Group();
-    dyson.name = 'dyson-fan';
-    const matDysonBase = new THREE.MeshStandardMaterial({ color: '#45474c', roughness: 0.35, metalness: 0.55 });
-    const matDysonLoop = new THREE.MeshStandardMaterial({ color: '#1a1b1e', roughness: 0.42, metalness: 0.35 });
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(inch(4.0), inch(4.4), inch(10), 20), matDysonBase);
-    base.position.y = inch(5); add(dyson, base, 'dyson-base');
-    const loop = new THREE.Mesh(new THREE.TorusGeometry(inch(4.2), inch(1.1), 12, 32), matDysonLoop);
-    loop.scale.set(1, 2.25, 1);
-    loop.position.y = inch(19.5);
-    add(dyson, loop, 'dyson-loop');
-    dyson.position.set(-1.98, 0, ROOM_FRONT_Z - 0.28);
-    dyson.rotation.y = 0.55;
-    group.add(dyson);
-  }
+  // Dyson bladeless purifier fan tucked in (-X, +Z) corner beside bed headboard & HYLLIS
+  const dysonModel = createDysonPurifier(THREE, { displayOn: true });
+  dysonModel.group.name = 'dyson-fan';
+  dysonModel.group.position.set(-1.98, 0, ROOM_FRONT_Z - 0.28);
+  dysonModel.group.rotation.y = Math.PI - 0.55;
+  group.add(dysonModel.group);
 
   // (h) Curved chrome arc floor lamp arching from (-X, +Z) corner over bed/side-shelf + yellow-amber drum shade + dreamcatcher
   {
@@ -2023,19 +1842,14 @@ export function createDeviceModel(THREE) {
     shelfUnit.add(rubik);
   }
 
-  // Middle-left: black vintage sewing machine
+  // Middle-left: matte-black Singer Heavy Duty sewing machine
   {
-    const sew = new THREE.Group();
-    box(sew, inch(7.5), inch(2.4), inch(15.5), matInk, 0, inch(1.2), 0, 'sewing-base');
-    box(sew, inch(3.8), inch(8.2), inch(3.6), matInk, 0, inch(6.2), inch(5.2), 'sewing-pillar');
-    box(sew, inch(3.5), inch(3.2), inch(12.0), matInk, 0, inch(9.2), inch(0.6), 'sewing-arm');
-    box(sew, inch(2.6), inch(4.5), inch(2.6), matInk, 0, inch(6.8), -inch(4.8), 'sewing-head');
-    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(inch(2.1), inch(2.1), inch(0.7), 14), matRivet);
-    wheel.rotation.x = Math.PI / 2;
-    wheel.position.set(0, inch(8.8), inch(7.3));
-    add(sew, wheel, 'sewing-wheel', false);
-    sew.position.set(0, midY, leftZ);
-    shelfUnit.add(sew);
+    const singer = createSingerHeavyDuty(THREE);
+    singer.group.name = 'singer-heavy-duty';
+    singer.group.scale.multiplyScalar(ROOM_UNITS_PER_METRE);
+    singer.group.position.set(0, midY, leftZ);
+    singer.group.rotation.y = Math.PI / 2;
+    shelfUnit.add(singer.group);
   }
 
   // Top-right: books, ashtray, incense, figurine, lighter, tubes
@@ -2154,26 +1968,10 @@ export function createDeviceModel(THREE) {
     ash.position.set(bookX + inch(0.4), bookTop, bookZ + inch(0.4));
     shelfUnit.add(ash);
 
-    const fig = new THREE.Group();
-    for (let i = 0; i < 5; i++) {
-      const band = new THREE.Mesh(
-        new THREE.CylinderGeometry(inch(0.28), inch(0.3), inch(0.22), 10),
-        i % 2 === 0 ? matInk : matGhost,
-      );
-      band.position.y = inch(0.2) + i * inch(0.2);
-      add(fig, band, 'stripe-band', false);
-    }
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(inch(0.38), 10, 8), matGhost);
-    hair.position.y = inch(1.35);
-    add(fig, hair, 'stripe-hair', false);
-    fig.position.set(bookX + inch(2.4), bookTop, bookZ - inch(2.6));
-    shelfUnit.add(fig);
-
-    const lighter = new THREE.Group();
-    box(lighter, inch(0.7), inch(1.55), inch(0.38), matGreen, 0, inch(0.78), 0, 'lighter-body');
-    box(lighter, inch(0.62), inch(0.28), inch(0.34), matRivet, 0, inch(1.65), 0, 'lighter-cap');
-    lighter.position.set(bookX + inch(2.2), bookTop, bookZ - inch(1.2));
-    shelfUnit.add(lighter);
+    const hironoSet = createHironoAndLighter(THREE);
+    hironoSet.group.position.set(bookX + inch(2.2), bookTop, bookZ - inch(2.0));
+    hironoSet.group.rotation.y = Math.PI / 2;
+    shelfUnit.add(hironoSet.group);
 
     for (const [dx, dz] of [[-inch(5.6), inch(1.1)], [-inch(5.2), -inch(0.5)]]) {
       const tube = new THREE.Mesh(new THREE.CylinderGeometry(inch(0.42), inch(0.42), inch(3.6), 12), matTan);
@@ -2217,60 +2015,13 @@ export function createDeviceModel(THREE) {
     });
   }
 
-  // (c) White 2-panel bedroom door with crisp white trim & brushed nickel hinges (-X wall, between shelf & desk)
-  {
-    const door = new THREE.Group();
-    door.name = 'bedroom-door';
-    const dW = inch(32), dH = inch(80), dT = inch(1.5), cW = inch(3.4);
-    box(door, dW + cW * 2, cW, inch(0.85), matTrim, 0, dH + cW / 2, inch(0.42), 'door-casing-top', false);
-    box(door, cW, dH, inch(0.85), matTrim, -dW / 2 - cW / 2, dH / 2, inch(0.42), 'door-casing-left', false);
-    box(door, cW, dH, inch(0.85), matTrim, dW / 2 + cW / 2, dH / 2, inch(0.42), 'door-casing-right', false);
-    box(door, dW, dH, dT, matTrim, 0, dH / 2, dT / 2, 'door-slab');
-    // 2 recessed shaker panels
-    const matPanel = new THREE.MeshStandardMaterial({ color: '#e6e3dd', roughness: 0.48 });
-    box(door, dW - inch(7), inch(32), inch(0.35), matPanel, 0, inch(56), dT + 0.002, 'door-panel-top', false, false);
-    box(door, dW - inch(7), inch(26), inch(0.35), matPanel, 0, inch(21), dT + 0.002, 'door-panel-bottom', false, false);
-    // Brushed nickel hinges + doorknob
-    for (const hy of [inch(14), inch(40), inch(68)]) {
-      box(door, inch(0.55), inch(3.4), inch(0.6), matNickel, -dW / 2 + inch(0.2), hy, dT + inch(0.2), 'door-hinge', false);
-    }
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(inch(1.2), 12, 10), matNickel);
-    knob.position.set(dW / 2 - inch(3.2), inch(36), dT + inch(1.6));
-    add(door, knob, 'door-knob', false);
-    const roundedRect = (w, h, r) => {
-      const s = new THREE.Shape();
-      const x = -w / 2;
-      const y = -h / 2;
-      s.moveTo(x + r, y);
-      s.lineTo(x + w - r, y);
-      s.absarc(x + w - r, y + r, r, -Math.PI / 2, 0, false);
-      s.lineTo(x + w, y + h - r);
-      s.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2, false);
-      s.lineTo(x + r, y + h);
-      s.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI, false);
-      s.lineTo(x, y + r);
-      s.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5, false);
-      return s;
-    };
-    const mirrorW = inch(13.2);
-    const mirrorH = inch(54);
-    const mirrorR = inch(0.85);
-    const frameShape = roundedRect(mirrorW, mirrorH, mirrorR);
-    frameShape.holes.push(roundedRect(mirrorW - inch(0.7), mirrorH - inch(0.7), mirrorR * 0.65));
-    const matBrass = new THREE.MeshStandardMaterial({ color: '#c6a15a', metalness: 0.86, roughness: 0.28 });
-    const frame = new THREE.Mesh(new THREE.ExtrudeGeometry(frameShape, { depth: inch(0.28), bevelEnabled: false }), matBrass);
-    frame.position.set(-inch(1.6), inch(42), dT + 0.002);
-    add(door, frame, 'door-mirror-frame', false, false);
-    const glass = new THREE.Mesh(
-      new THREE.ShapeGeometry(roundedRect(mirrorW - inch(0.9), mirrorH - inch(0.9), mirrorR * 0.6)),
-      new THREE.MeshStandardMaterial({ color: '#c5d0da', metalness: 0.94, roughness: 0.07 }),
-    );
-    glass.position.set(-inch(1.6), inch(42), dT + inch(0.3));
-    add(door, glass, 'door-mirror', false, false);
-    door.rotation.y = Math.PI / 2;
-    door.position.set(LEFT_X, 0, 1.50);
-    group.add(door);
-  }
+  // (c) Twin Shaker entry & closet doors, wall mirror, switches, calendar, street photo, vent
+  const doorCorner = createDoorCornerDetails(THREE, { hamper: false, stepStool: false, paperBag: false });
+  group.add(doorCorner);
+
+  // (d) Interactive stylized Sim character wandering the room
+  const simCharacter = createSimCharacter(THREE, { startStation: 'leftMid' });
+  group.add(simCharacter);
 
   // ================================================================ 6. USERDATA CONTRACT
 
@@ -2285,6 +2036,8 @@ export function createDeviceModel(THREE) {
   group.userData.floatingShelf = shelf;
   group.userData.bed = bed;
   group.userData.loungeChair = loungeChair;
+  group.userData.sim = simCharacter.userData.sim;
+  group.userData.simGroup = simCharacter;
   group.userData.meshCount = meshCount;
   group.userData.layout = {
     desk: { w: 1.8, d: 0.743, h: 0.857 },
@@ -2301,6 +2054,7 @@ export function createDeviceModel(THREE) {
     const t = timeSec || 0;
     const k = isActive ? 1.35 + Math.sin(t * 0.8) * 0.08 : 1.15;
     matPotGlow.emissiveIntensity = k;
+    dysonModel.animate(t, isActive);
     if (incenseFx) {
       const flicker = 0.5 + 0.3 * Math.sin(t * 7.3) + 0.2 * Math.sin(t * 11.9 + 1.3);
       incenseFx.emberMat.emissiveIntensity = 2.2 + 0.9 * flicker;

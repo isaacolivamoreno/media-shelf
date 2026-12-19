@@ -6,7 +6,8 @@ import { ShelfContext } from "../shelfState";
 import { createBooth, type BoothModel } from "./devices/booth";
 import { calmTextures, disposeTree } from "./devices/registry";
 import { crateTitles, deckSideOf, handleRoomRole, roleOf } from "./roomHit";
-import { ROLE_LABELS, publishRoomHover } from "../ui/roomHover";
+import { ROLE_LABELS, publishRoomHover, publishSimClick } from "../ui/roomHover";
+import type { SimController } from "./devices/sim-character";
 import { useCoverMap } from "./textures";
 
 export type DeckId = "a" | "b";
@@ -238,6 +239,11 @@ export function VinylOnBooth({
       pending.current = null;
       const travel = Math.max(hit.travel, Math.hypot(event.clientX - hit.x, event.clientY - hit.y));
       if (travel > 6) return;
+      if (hit.role === "sim-character") {
+        const sim = built.group.userData.sim as SimController | undefined;
+        if (sim) publishSimClick(sim);
+        return;
+      }
       if (state && handleRoomRole(hit.role, state, crateTitles(hit.control), deckSideOf(hit.control), hit.target)) return;
       if (!mixer) return;
       if (hit.role === "lamp") {
@@ -269,6 +275,11 @@ export function VinylOnBooth({
 
   useFrame(({ clock }, delta) => {
     built.animateCrate?.(delta, Boolean(state?.crateMode));
+    const sim = built.group.userData.sim as SimController | undefined;
+    if (sim) {
+      const musicPlaying = Boolean(mixer && (mixer.decks.a.playing || mixer.decks.b.playing));
+      sim.update(delta, clock.elapsedTime, { cameraPosition: camera.position, musicPlaying });
+    }
     if (!mixer) return;
     const levels = reduceMotion ? null : mixer.sample();
     built.setLamp(mixer.lampOn);

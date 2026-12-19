@@ -8,6 +8,8 @@ import { ShelfContext, type RoomView } from "../shelfState";
 import { createBooth } from "./devices/booth";
 import { calmTextures, disposeTree } from "./devices/registry";
 import { adaptivePixelRatio, configureRenderer } from "./render-hygiene.js";
+import { publishSimClick } from "../ui/roomHover";
+import type { SimController } from "./devices/sim-character";
 import { crateTitles, deckSideOf, handleRoomRole, roleOf } from "./roomHit";
 import { MediaModel } from "./models";
 import { sharedBlob } from "./textures";
@@ -743,6 +745,8 @@ function CinemaRoom({
     built.setDisc(shown.current);
     built.setLamp(true);
     built.animate(clock.elapsedTime, false);
+    const sim = built.group.userData.sim as SimController | undefined;
+    if (sim) sim.update(dt, clock.elapsedTime, { cameraPosition: camera.position, musicPlaying: false });
     const anchor = scene.getObjectByName(shot === "player" ? "room-player" : shot === "tv" ? "room-tv" : "room-desk");
     if (!anchor) return;
     const perspective = camera as THREE.PerspectiveCamera;

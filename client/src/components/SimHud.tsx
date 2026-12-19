@@ -49,11 +49,10 @@ export function SimHud({ open, state, onAction, onClose }: SimHudProps) {
 
   const wrapperStyle: CSSProperties = {
     position: "fixed",
-    left: "50%",
-    bottom: "max(18px, env(safe-area-inset-bottom, 18px))",
-    transform: "translateX(-50%)",
+    right: "max(18px, env(safe-area-inset-right, 18px))",
+    bottom: "max(76px, calc(66px + env(safe-area-inset-bottom, 0px)))",
     zIndex: 18,
-    width: "min(94vw, 660px)",
+    width: "min(92vw, 460px)",
     pointerEvents: "auto",
   };
 

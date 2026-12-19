@@ -27,6 +27,8 @@ export interface RightWallCornerDecorOptions {
   backWallZ?: number;
   /** Add the white paper bag in front of the step stool. Default true. */
   paperBag?: boolean;
+  /** Add the weathered step stool on the back wall. Default true. */
+  stepStool?: boolean;
 }
 
 export interface DoorCornerDetailsOptions extends DoorWallCornerOptions, RightWallCornerDecorOptions {
@@ -46,3 +48,5 @@ export declare function createRightWallCornerDecor(three: typeof THREE, opts?: R
 export declare function createDoorCornerDetails(three: typeof THREE, opts?: DoorCornerDetailsOptions): THREE.Group;
 
 export default createDoorCornerDetails;
+
+export declare function createWeatheredStepStool(three: typeof THREE): THREE.Group;

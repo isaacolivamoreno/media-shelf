@@ -114,14 +114,14 @@ function glyph909(ctx, ch, x, y, h) {
     rr909(ctx, x, y, w, h, ro);
     // counter of the bowl
     rr909(ctx, x + t, y + t, w - 2 * t, bowlB - 2 * t, ri);
-    // open area under the bowl, left of the stem; leaves the foot and a short left hook
-    const hookTop = h * 0.73;
-    ctx.moveTo(x - h * 0.02, bowlB);
-    ctx.lineTo(x + w - t, bowlB);
-    ctx.lineTo(x + w - t, h - t);
-    ctx.lineTo(x + t * 0.9, h - t);
-    ctx.lineTo(x + t * 0.9, hookTop);
-    ctx.lineTo(x - h * 0.02, hookTop);
+    // open area under the bowl, left of the stem; leaves the bottom bar and clean open left gap
+    const hookTop = y + h * 0.77;
+    ctx.moveTo(x - h * 0.03, y + bowlB);
+    ctx.lineTo(x + w - t, y + bowlB);
+    ctx.lineTo(x + w - t, y + h - t);
+    ctx.lineTo(x + t * 0.85, y + h - t);
+    ctx.lineTo(x + t * 0.85, hookTop);
+    ctx.lineTo(x - h * 0.03, hookTop);
     ctx.closePath();
   }
   ctx.fill('evenodd');
@@ -914,7 +914,7 @@ export function createDeviceModel(THREE) {
 
   // counterweight (behind pivot, toward back)
   const cw = new THREE.Group();
-  cw.position.set(0, 20, -30);
+  cw.position.set(0, 26.55, -30);
   const cwStub = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 16, 24), matBlackGloss);
   cwStub.rotation.x = Math.PI / 2;
   cwStub.position.z = 8;
@@ -946,22 +946,22 @@ export function createDeviceModel(THREE) {
   antiArm.position.set(18, 6, 4);
   armPivot.add(antiArm);
 
-  // S-shaped orange arm tube
+  // S-shaped orange arm tube (level at y = 26.55 in armPivot space so stylus tip rests right on recordTop TOP + 17.55)
   const armPts = [
-    new THREE.Vector3(0, 20, -6),
-    new THREE.Vector3(1, 20, 30),
-    new THREE.Vector3(6, 19, 70),
-    new THREE.Vector3(15, 18, 110),
-    new THREE.Vector3(14, 17, 140),
-    new THREE.Vector3(4, 15, 168),
-    new THREE.Vector3(-6, 13, 190),
+    new THREE.Vector3(0, 26.55, -6),
+    new THREE.Vector3(1, 26.55, 30),
+    new THREE.Vector3(6, 26.55, 70),
+    new THREE.Vector3(15, 26.55, 110),
+    new THREE.Vector3(14, 26.55, 140),
+    new THREE.Vector3(4, 26.55, 168),
+    new THREE.Vector3(-6, 26.55, 190),
   ];
   const curve = new THREE.CatmullRomCurve3(armPts, false, 'catmullrom', 0.5);
   const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 96, 5.0, 24, false), matArm);
   armPivot.add(tube);
   // 909 orange accent ring where the tube leaves the gimbal
   const accentRing = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 5.6, 7, 24), new THREE.MeshStandardMaterial({ color: COL.arm, roughness: 0.35, metalness: 0.15 }));
-  accentRing.position.set(0.3, 20, 12);
+  accentRing.position.set(0.3, 26.55, 12);
   accentRing.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), curve.getTangent(0.1).normalize());
   armPivot.add(accentRing);
 
@@ -1007,11 +1007,11 @@ export function createDeviceModel(THREE) {
   // arm rest (right of headshell)
   const rest = new THREE.Group();
   rest.position.set(160, TOP, 118);
-  const restPost = new THREE.Mesh(new THREE.BoxGeometry(6, 16, 6), matBlackGloss);
-  restPost.position.y = 8;
+  const restPost = new THREE.Mesh(new THREE.BoxGeometry(6, 30, 6), matBlackGloss);
+  restPost.position.y = 15;
   rest.add(restPost);
   const restClip = new THREE.Mesh(new THREE.TorusGeometry(6, 1.4, 8, 20, Math.PI * 1.3), matBlackGloss);
-  restClip.position.y = 18;
+  restClip.position.y = 33;
   restClip.rotation.y = Math.PI / 2;
   rest.add(restClip);
   body.add(rest);
@@ -1033,7 +1033,7 @@ export function createDeviceModel(THREE) {
   const platterCenter = new THREE.Vector3();
   platter.getWorldPosition(platterCenter);
   const stylusPoint = new THREE.Vector3();
-  const grooveRadius = 108 * MM;
+  const grooveRadius = 140 * MM;
   let OUTER = -0.2;
   let bestGap = Infinity;
   for (let i = 1; i <= 56; i++) {
@@ -1119,10 +1119,10 @@ export function createDeviceModel(THREE) {
     armPivot.rotation.y = armAngle;
     const span = Math.max(0.05, Math.abs(OUTER - REST));
     cueT = isActive ? Math.min(1, Math.abs(armAngle - REST) / span) : Math.max(0, cueT - dt * 2.2);
-    armPivot.rotation.x = 0.0;
-    // cue down onto the groove while playing, lift when stopped
+    // cue down onto the outer vinyl groove while playing (0.0 rad -> stylus tip at TOP + 17.55), lift smoothly when parked
     const drop = isActive ? 1 : cueT;
-    hs.position.y = hsRestY - LIFT * drop + (isActive ? Math.sin(angle * 2) * 0.04 : 0);
+    armPivot.rotation.x = -0.022 * (1 - drop);
+    hs.position.y = hsRestY + (isActive ? Math.sin(angle * 2) * 0.03 : 0);
 
     // target light pops up while playing
     popup += ((isActive ? 1 : 0) - popup) * Math.min(1, dt * 3.0);
@@ -1154,6 +1154,7 @@ export function createDeviceModel(THREE) {
     const k = Math.min(1, Math.max(0, cueAmount));
     armAngle = REST + (OUTER - REST) * k;
     armPivot.rotation.y = armAngle;
+    armPivot.rotation.x = -0.022 * (1 - k);
   }
 
   animate(0, false);

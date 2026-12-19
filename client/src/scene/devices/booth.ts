@@ -4,7 +4,7 @@ import { createDesk } from "./desk.js";
 import { createDeviceModel as createLamp } from "./ikea-forsa-lamp.js";
 import { createDeviceModel as createHelmer } from "./ikea-helmer-cabinet.js";
 import { createDeviceModel as createKeys } from "./desk-keys.js";
-import { createDeviceModel as createKlipsch } from "./klipsch-promedia-heritage-21.js";
+import { createKlipschRemote, createKlipschSatellite, createKlipschSubwoofer, ROOM_UNITS_PER_METRE } from "./klipsch-promedia-heritage.js";
 import { createDeviceModel as createKorg } from "./korg-esx-1.js";
 import { createDeviceModel as createRoom } from "./listening-room.js";
 import { createDeviceModel as createMarantz } from "./marantz-dv4400.js";
@@ -91,7 +91,7 @@ export function createBooth(T: ThreeNS): BoothModel {
   const leftDeck = createRoland(T);
   const rightDeck = createRoland(T);
   const mixer = createPioneer(T);
-  const speakers = createKlipsch(T);
+
   const player = createMarantz(T);
   const amp = createAmp(T);
   const groovebox = createKorg(T);
@@ -104,12 +104,14 @@ export function createBooth(T: ThreeNS): BoothModel {
   const helmer = createHelmer(T);
   const controller = createDdj(T);
 
-  const satL = new T.Group();
-  const satR = new T.Group();
-  const sub = new T.Group();
-  satL.add(take("leftSatellite", speakers.group));
-  satR.add(take("rightSatellite", speakers.group));
-  sub.add(take("subwoofer", speakers.group));
+  const satL = createKlipschSatellite(T);
+  const satR = createKlipschSatellite(T);
+  const sub = createKlipschSubwoofer(T);
+  const klipschRemote = createKlipschRemote(T);
+  satL.name = "leftSatellite";
+  satR.name = "rightSatellite";
+  sub.name = "subwoofer";
+  klipschRemote.name = "klipsch-remote";
   const stanton = createStanton(T);
 
   const simpleCrate = root.userData.vinylCrate as Object3D | undefined;
@@ -140,9 +142,10 @@ export function createBooth(T: ThreeNS): BoothModel {
   toRoom(leftDeck.group, 0.004);
   toRoom(rightDeck.group, 0.004);
   toRoom(mixer.group, 1.8 / 372);
-  toRoom(satL, 1.9 / 620);
-  toRoom(satR, 1.9 / 620);
-  toRoom(sub, 1.9 / 620);
+  satL.scale.multiplyScalar(ROOM_UNITS_PER_METRE);
+  satR.scale.multiplyScalar(ROOM_UNITS_PER_METRE);
+  sub.scale.multiplyScalar(ROOM_UNITS_PER_METRE);
+  klipschRemote.scale.multiplyScalar(ROOM_UNITS_PER_METRE);
   toRoom(player.group, 1.8 / 440);
   toRoom(amp.group, 1.8 / 440);
   toRoom(groovebox.group, 1.8 / 358);
@@ -213,6 +216,9 @@ export function createBooth(T: ThreeNS): BoothModel {
     right: { x: rightCenter.x, topY: rightShelf.max.y, z: rightCenter.z },
   };
   plant(sub, 0.4, 0, 0.02, 0);
+  const subBox = boxOf(T, sub);
+  const subCenter = subBox.getCenter(new T.Vector3());
+  plant(klipschRemote, subCenter.x, subBox.max.y, subCenter.z + 0.02, 0.15);
 
   const bays = root.userData.rightShelfBays as ShelfBay[] | undefined;
   if (!bays || bays.length < 2) throw new Error("Listening room is missing the side shelf bays.");
@@ -353,7 +359,6 @@ export function createBooth(T: ThreeNS): BoothModel {
       leftDeck.animate(timeSec, isActive);
       rightDeck.animate(timeSec, isActive);
       mixer.animate(timeSec, isActive);
-      speakers.animate(timeSec, isActive);
       controller.animate(timeSec, isActive);
       lamp.animate(timeSec, isActive);
       stanton.animate(timeSec, isActive);
@@ -366,7 +371,6 @@ export function createBooth(T: ThreeNS): BoothModel {
       leftDeck.animate(timeSec, playback.aPlaying, playback.aProgress);
       rightDeck.animate(timeSec, playback.bPlaying, playback.bProgress);
       mixer.animate(timeSec, playback.aPlaying || playback.bPlaying, live ? playback.levels : null);
-      speakers.animate(timeSec, live, live ? (playback.levels?.bass ?? playback.levels?.master ?? 0) : null);
       controller.animate(timeSec, live);
       lamp.animate(timeSec, live);
       stanton.animate(timeSec, live);

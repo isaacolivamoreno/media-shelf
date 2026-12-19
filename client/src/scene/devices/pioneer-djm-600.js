@@ -550,8 +550,10 @@ export function createDeviceModel(THREE) {
     add(b);
     return b;
   }
+  const statusLeds = [];
   function led(u, v, r, color, intensity = 1.6) {
-    const m = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: intensity, roughness: 0.3 });
+    const m = new THREE.MeshStandardMaterial({ color: 0x1e1d1c, emissive: color, emissiveIntensity: 0, roughness: 0.32 });
+    statusLeds.push({ mat: m, onColor: color, onIntensity: intensity });
     const l = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.05, 1.2, 20), m);
     l.position.set(px(u), surfaceY + 0.6, pz(v));
     add(l);
@@ -765,7 +767,7 @@ export function createDeviceModel(THREE) {
     const well = new THREE.Mesh(new THREE.BoxGeometry(w + 1.5, 1.0, d + 1.5), blackGloss);
     well.position.set(px(u), surfaceY + 0.5, pz(v)); add(well);
     const tex = canvasTex(drawSevenSeg(str, cols, '#ff3a1e', '#2a0a07'));
-    const mat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 1.1, roughness: 0.25, color: 0x222222 });
+    const mat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0, roughness: 0.25, color: 0x0a0b0d });
     const scr = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
     scr.rotation.x = -Math.PI / 2; scr.position.set(px(u), surfaceY + 1.05, pz(v)); add(scr);
     return mat;
@@ -796,7 +798,8 @@ export function createDeviceModel(THREE) {
       if (kind === 'channel') col = fromTop < 2 ? 0xff2a1a : fromTop < 4 ? 0xffc21a : 0x3dff3a;
       else col = fromTop < 5 ? 0xff8a1a : 0x3dff3a;
       const segLen = len / count;
-      const m = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.15, roughness: 0.35 });
+      const m = new THREE.MeshStandardMaterial({ color: 0x1c1e1d, emissive: col, emissiveIntensity: 0, roughness: 0.35 });
+      m.userData.litColor = col;
       const s = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 0.5, segLen * 0.62), m);
       const v = v0 + segLen * (i + 0.5);
       s.position.set(px(u), surfaceY + 0.95, pz(v));
@@ -898,36 +901,66 @@ export function createDeviceModel(THREE) {
       }
       const lit = m.shown * m.count;
       const peakIdx = Math.min(m.count - 1, Math.floor(m.peak * m.count));
+      const activeMeter = Boolean(levels || isActive);
       m.segs.forEach((mat, i) => {
+        if (!activeMeter) {
+          mat.emissiveIntensity = 0;
+          mat.color.setHex(0x1c1e1d);
+          return;
+        }
         const idxFromBottom = m.count - 1 - i;
         const on = idxFromBottom < lit;
         const partial = !on && idxFromBottom < lit + 1 ? lit - idxFromBottom : 0;
-        let e = on ? 2.2 : 0.12 + partial * 1.4;
-        if (m.peak > 0.08 && idxFromBottom === peakIdx && (levels || isActive)) e = Math.max(e, 2.8);
+        let e = on ? 2.2 : partial * 1.4;
+        if (m.peak > 0.08 && idxFromBottom === peakIdx) e = Math.max(e, 2.8);
         mat.emissiveIntensity = e;
+        mat.color.setHex(e > 0.05 ? mat.userData.litColor : 0x1c1e1d);
       });
     });
   }
   function animate(timeSec, isActive, levels) {
     const t = timeSec || 0;
-    const live = levels && (levels.a > 0.02 || levels.b > 0.02 || levels.master > 0.02);
+    const live = Boolean(levels && (levels.a > 0.02 || levels.b > 0.02 || levels.master > 0.02));
+    const playing = Boolean(isActive || live);
     paintMeters(live ? levels : null, t, isActive);
-    if (isActive || live) {
-      const p = 0.5 + 0.5 * Math.sin(t * (128 / 60) * Math.PI * 2);
-      fxBtnMat.emissiveIntensity = 0.9 + 1.8 * p;
-    } else {
-      fxBtnMat.emissiveIntensity = 0.7;
+    for (let i = 0; i < statusLeds.length; i++) {
+      const s = statusLeds[i];
+      if (playing) {
+        s.mat.color.setHex(s.onColor);
+        s.mat.emissiveIntensity = s.onIntensity;
+      } else {
+        s.mat.color.setHex(0x1e1d1c);
+        s.mat.emissiveIntensity = 0;
+      }
     }
-    disp1.emissiveIntensity = isActive || live ? 1.2 : 0.9;
-    disp2.emissiveIntensity = isActive || live ? 1.2 : 0.9;
-    // backlit cue buttons: deck cue caps glow while that deck plays, others idle dim
+    if (playing) {
+      const p = 0.5 + 0.5 * Math.sin(t * (128 / 60) * Math.PI * 2);
+      fxBtnMat.color.setHex(0xffc43a);
+      fxBtnMat.emissiveIntensity = 0.9 + 1.8 * p;
+      disp1.color.setHex(0x222222);
+      disp2.color.setHex(0x222222);
+      disp1.emissiveIntensity = 1.2;
+      disp2.emissiveIntensity = 1.2;
+    } else {
+      fxBtnMat.color.setHex(0x3a3226);
+      fxBtnMat.emissiveIntensity = 0;
+      disp1.color.setHex(0x0a0b0d);
+      disp2.color.setHex(0x0a0b0d);
+      disp1.emissiveIntensity = 0;
+    }
+    // backlit cue buttons: deck cue caps glow while that deck plays, completely dark when idle
     cueAmber.forEach((c) => {
-      let on;
-      if (c.deck === 'a') on = levels ? levels.a > 0.02 : isActive;
-      else if (c.deck === 'b') on = levels ? levels.b > 0.02 : isActive;
-      else on = false;
-      const glow = on ? 1.1 + 0.35 * Math.sin(t * 2.2 + c.phase) : 0.18;
-      c.mat.emissiveIntensity += (glow - c.mat.emissiveIntensity) * 0.2;
+      let on = false;
+      if (playing) {
+        if (c.deck === 'a') on = levels ? levels.a > 0.02 : Boolean(isActive);
+        else if (c.deck === 'b') on = levels ? levels.b > 0.02 : Boolean(isActive);
+      }
+      const glow = on ? 1.1 + 0.35 * Math.sin(t * 2.2 + c.phase) : 0;
+      if (!playing) {
+        c.mat.emissiveIntensity = 0;
+      } else {
+        c.mat.emissiveIntensity += (glow - c.mat.emissiveIntensity) * 0.2;
+      }
     });
   }
   function setCrossfader(value) {

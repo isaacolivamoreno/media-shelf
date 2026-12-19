@@ -10,7 +10,9 @@ import { InfoPanel } from "./ui/InfoPanel";
 import { MediaForm } from "./ui/MediaForm";
 import { MixerHud } from "./ui/MixerHud";
 import { ReplaceCover } from "./ui/ReplaceCover";
-import { ROLE_LABELS, ROOM_HOVER_EVENT, type RoomHoverDetail } from "./ui/roomHover";
+import { ROLE_LABELS, ROOM_HOVER_EVENT, SIM_CLICK_EVENT, type RoomHoverDetail, type SimClickDetail } from "./ui/roomHover";
+import { SimHud } from "./components/SimHud";
+import type { SimActionId, SimCharacterState, SimController } from "./scene/devices/sim-character";
 
 const ROOM_JUMPS: { label: string; short: string; view: RoomView; views: RoomView[] }[] = [
   { label: "Room overview", short: "Room", view: "room", views: ["room"] },
@@ -115,6 +117,30 @@ export function App() {
   const [discPicker, setDiscPicker] = useState(false);
   const shelfRef = useRef<ShelfHandle>(null);
   const [roomHover, setRoomHover] = useState<RoomHoverDetail>(null);
+  const simRef = useRef<SimController | null>(null);
+  const [simOpen, setSimOpen] = useState(false);
+  const [simState, setSimState] = useState<SimCharacterState | null>(null);
+
+  useEffect(() => {
+    const onSimClick = (event: Event) => {
+      const detail = (event as CustomEvent<SimClickDetail>).detail;
+      if (!detail) return;
+      simRef.current = detail.sim;
+      setSimState(detail.state);
+      setSimOpen(true);
+    };
+    window.addEventListener(SIM_CLICK_EVENT, onSimClick);
+    return () => window.removeEventListener(SIM_CLICK_EVENT, onSimClick);
+  }, []);
+
+  useEffect(() => {
+    if (!simOpen) return;
+    const id = window.setInterval(() => {
+      const cur = simRef.current?.getState();
+      if (cur) setSimState(cur);
+    }, 350);
+    return () => window.clearInterval(id);
+  }, [simOpen]);
   const [coarsePointer] = useState(() => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches);
   const mixerRef = useRef<BoothMixer | null>(null);
   if (!mixerRef.current) mixerRef.current = new BoothMixer();
@@ -830,7 +856,7 @@ export function App() {
             Back to Room
           </button>
         ) : null}
-        {inRoom && !crateMode && roomHover && !coarsePointer && ROLE_LABELS[roomHover.role] && !crateTitles && !discPicker ? (
+        {inRoom && !crateMode && roomHover && !coarsePointer && ROLE_LABELS[roomHover.role] && !discPicker ? (
           <div
             className="room-tip"
             role="tooltip"
@@ -1027,7 +1053,18 @@ export function App() {
           </form>
         </div>
       ) : null}
-        {(inRoom || focused?.type === "vinyl" || focused?.type === "cd") && !cinema ? <MixerHud mixer={mixer} onLoad={(deck) => void loadDeck(deck)} /> : null}
+        <SimHud
+          open={simOpen && inRoom && !crateMode && !cinema}
+          state={simState}
+          onAction={(action: SimActionId) => {
+            const next = simRef.current?.triggerAction(action) ?? null;
+            if (next) setSimState(next);
+          }}
+          onClose={() => setSimOpen(false)}
+        />
+        {(inRoom || focused?.type === "vinyl" || focused?.type === "cd") && !cinema ? (
+          <MixerHud mixer={mixer} onLoad={(deck) => void loadDeck(deck)} />
+        ) : null}
         {cinema && cinema.phase !== "eject" ? (
           <div className={`cinema${cinema.phase === "screen" ? " is-open" : ""}`}>
             <video ref={videoRef} src={`/api/movies/stream/${cinema.movie.id}`} controls={cinema.phase === "screen"} playsInline autoPlay />

@@ -23,6 +23,7 @@ export const ROLE_LABELS: Record<string, { label: string; action: string }> = {
   "fader-b": { label: "Deck B channel fader", action: "Drag to adjust" },
   "deck-a": { label: "Roland 909, Deck A", action: "Click to select" },
   "deck-b": { label: "Roland 909, Deck B", action: "Click to select" },
+  "sim-character": { label: "Isaac (Sim)", action: "Click to interact" },
 };
 
 let lastRole: string | null = null;
@@ -32,4 +33,14 @@ export function publishRoomHover(detail: RoomHoverDetail) {
   if (!detail && lastRole === null) return;
   lastRole = role;
   window.dispatchEvent(new CustomEvent<RoomHoverDetail>(ROOM_HOVER_EVENT, { detail }));
+}
+
+import type { SimCharacterState, SimController } from "../scene/devices/sim-character";
+
+export const SIM_CLICK_EVENT = "media-shelf:sim-click";
+
+export type SimClickDetail = { sim: SimController; state: SimCharacterState };
+
+export function publishSimClick(sim: SimController) {
+  window.dispatchEvent(new CustomEvent<SimClickDetail>(SIM_CLICK_EVENT, { detail: { sim, state: sim.getState() } }));
 }
