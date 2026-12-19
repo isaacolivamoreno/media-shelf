@@ -128,7 +128,7 @@ export function enforceTextureBudget(root, options = {}) {
             }
           }
         }
-        if (mobile) {
+        if (mobile && !(tex.generateMipmaps && tex.minFilter === THREE.LinearMipmapLinearFilter)) {
           tex.anisotropy = 1;
           if (tex.wrapS === THREE.ClampToEdgeWrapping && tex.wrapT === THREE.ClampToEdgeWrapping) {
             tex.generateMipmaps = false;

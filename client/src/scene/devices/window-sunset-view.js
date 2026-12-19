@@ -363,18 +363,11 @@ export function createSunsetBackdropTexture(THREE, opts = {}) {
     const r = 0.018 + rand() * 0.03;
     treeBlob(u, v - (rand() < 0.3 ? 0.012 : 0), r, rand() < 0.5 ? '#10130c' : '#1a1e13');
   }
-  // tall conifer tips poking into the sky on the upper right
-  for (let i = 0; i < 9; i++) {
-    const u = 0.80 + rand() * 0.19;
+  // soft rounded eucalyptus crowns along the hillside skyline
+  for (let i = 0; i < 16; i++) {
+    const u = 0.70 + rand() * 0.28;
     const top = hillTop(u);
-    const hgt = 0.03 + rand() * 0.05;
-    g.fillStyle = '#0e110b';
-    g.beginPath();
-    g.moveTo(X(u), Y(top - hgt));
-    g.lineTo(X(u - 0.012), Y(top + 0.02));
-    g.lineTo(X(u + 0.012), Y(top + 0.02));
-    g.closePath();
-    g.fill();
+    treeBlob(u, top + 0.01, 0.028 + rand() * 0.022, rand() < 0.5 ? '#10130c' : '#1a1e13');
   }
   // faint warm rim light on the hill's sky edge
   g.strokeStyle = rgba('#c98a4a', 0.25);

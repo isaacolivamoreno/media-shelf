@@ -37,6 +37,10 @@ export function calmTextures(root: THREE.Object3D) {
     if (!mesh.isMesh) return;
     mesh.castShadow = false;
     mesh.receiveShadow = false;
+    let corduroy = false;
+    for (let n: THREE.Object3D | null = mesh; n; n = n.parent) {
+      if (/lounge-chair|dyvlinge/i.test(n.name || "")) corduroy = true;
+    }
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const material of materials) {
       if (!material) continue;
@@ -44,6 +48,15 @@ export function calmTextures(root: THREE.Object3D) {
       for (const key of MAP_KEYS) {
         const tex = bag[key];
         if (!tex?.isTexture) continue;
+        if (corduroy) {
+          // Keep mipmaps on the fine corduroy ribs so they do not alias into wood-grain swirls.
+          tex.generateMipmaps = true;
+          tex.minFilter = THREE.LinearMipmapLinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.anisotropy = Math.max(tex.anisotropy || 1, 8);
+          tex.needsUpdate = true;
+          continue;
+        }
         tex.generateMipmaps = false;
         tex.minFilter = THREE.LinearFilter;
         tex.magFilter = THREE.LinearFilter;

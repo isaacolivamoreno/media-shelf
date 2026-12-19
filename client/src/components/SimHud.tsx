@@ -47,14 +47,7 @@ export function SimHud({ open, state, onAction, onClose }: SimHudProps) {
   const stationLabel = state?.stationLabel ?? "Open Floor";
   const activeId = state?.activity ?? "wander";
 
-  const wrapperStyle: CSSProperties = {
-    position: "fixed",
-    right: "max(18px, env(safe-area-inset-right, 18px))",
-    bottom: "max(76px, calc(66px + env(safe-area-inset-bottom, 0px)))",
-    zIndex: 18,
-    width: "min(92vw, 460px)",
-    pointerEvents: "auto",
-  };
+
 
   const cardStyle: CSSProperties = {
     display: "grid",
@@ -122,7 +115,7 @@ export function SimHud({ open, state, onAction, onClose }: SimHudProps) {
   };
 
   return (
-    <aside style={wrapperStyle} aria-label="Room Sim interactions">
+    <aside className="sim-hud" aria-label="Room Sim interactions">
       <div style={cardStyle}>
         <div style={headerStyle}>
           <div style={titleGroupStyle}>

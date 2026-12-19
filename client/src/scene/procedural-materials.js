@@ -405,6 +405,7 @@ const KLIPSCH = /^(leftSatellite|rightSatellite|subwoofer|klipsch-promedia-herit
 
 function classify(mesh, mat) {
   const names = ancestry(mesh);
+  if (names.some((n) => /lounge-chair|dyvlinge/i.test(n))) return null;
   const self = mesh.name || "";
   if (names.some((n) => BEDDING.test(n))) return { kind: "bedding" };
   if (names.some((n) => RUG.test(n))) return { kind: "rug" };

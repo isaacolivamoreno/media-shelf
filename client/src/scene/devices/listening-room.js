@@ -1201,7 +1201,7 @@ export function createDeviceModel(THREE) {
     let total = 0; const acc = [0];
     for (let i = 1; i <= N; i++) { total += samples[i].distanceTo(samples[i - 1]); acc.push(total); }
     for (let i = 0; i <= N; i++) {
-      const u = 1 - acc[i] / total;
+      const u = acc[i] / total;
       pos.push(samples[i].x, 0.25, samples[i].z, samples[i].x, CEIL_Y - 0.04, samples[i].z);
       uv.push(u, 0, u, 1);
     }
@@ -2022,6 +2022,7 @@ export function createDeviceModel(THREE) {
 
   // (d) Interactive stylized Sim character wandering the room
   const simCharacter = createSimCharacter(THREE, { startStation: 'leftMid' });
+  simCharacter.scale.setScalar(0.86);
   group.add(simCharacter);
 
   // ================================================================ 6. USERDATA CONTRACT

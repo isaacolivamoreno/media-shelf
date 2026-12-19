@@ -1089,3 +1089,30 @@ button:active { transform: translateY(0.5px); }
 .app.in-room .hint span {
   color: rgba(246, 241, 234, 0.9);
 }
+
+.sim-hud {
+  position: fixed;
+  top: calc(86px + env(safe-area-inset-top, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: auto;
+  z-index: 18;
+  width: min(92vw, 420px);
+  pointer-events: auto;
+}
+@media (max-width: 820px) {
+  .sim-hud {
+    top: auto;
+    left: 10px;
+    right: 10px;
+    width: auto;
+    bottom: calc(168px + env(safe-area-inset-bottom, 0px));
+  }
+}
+.hint {
+  background: rgba(15, 13, 11, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  padding: 6px 10px;
+  border-radius: 10px;
+  width: fit-content;
+}

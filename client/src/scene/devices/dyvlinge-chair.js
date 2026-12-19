@@ -105,7 +105,7 @@ export function createCorduroyTextures(THREE, { ribs = 28, size = 512 } = {}) {
       const fibre = (Math.sin(x * 2.7 + y * 0.11) * 0.5 + Math.sin(x * 5.3 - y * 0.05) * 0.3) * 3.5;
       const weft = Math.sin(y * 1.9) * 1.6;
       const noise = (r() - 0.5) * 9;
-      const shade = 0.62 + 0.46 * crown;
+      const shade = 0.38 + 0.78 * crown;
       for (let k = 0; k < 3; k++) {
         const v = base[k] * shade + fibre + weft + noise + (k === 1 ? 2 * crown : 0);
         cImg.data[i + k] = Math.max(0, Math.min(255, v));
@@ -293,24 +293,92 @@ function spiderLegGeometry(THREE, length, w0, w1, thick) {
   return geo;
 }
 
+// Low-frequency vertical corduroy stripes: wide, soft wales in dark charcoal slate.
+function createLowFrequencyCorduroyTexture(THREE) {
+  if (!hasDom()) return null;
+  const W = 256, H = 64;
+  const c = makeCanvas(W, H);
+  const g = c.getContext('2d');
+  const img = g.createImageData(W, H);
+  const ribs = 8; // wide wales across one 0.13 m tile, about 16 mm each
+  const pitch = W / ribs;
+  const base = [58, 66, 68];
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const u = (x % pitch) / pitch;
+      const crown = Math.pow(Math.sin(Math.PI * u), 0.7);
+      const shade = 0.72 + 0.34 * crown;
+      const i = (y * W + x) * 4;
+      for (let k = 0; k < 3; k++) img.data[i + k] = Math.max(0, Math.min(255, base[k] * shade + (k === 1 ? 1.5 * crown : 0)));
+      img.data[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const t = canvasTex(THREE, c, { srgb: true });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+// Straight vertical corduroy ribs painted as vertex colours from local X only.
+function applyStraightCorduroyColors(THREE, geo, { pitch = 0.022, segments = 6 } = {}) {
+  // Subdivide so the wide, soft ribs are sampled smoothly across the cushions.
+  // The pillow cushions are already densely tessellated (96 x 64), and subdividing a
+  // non-indexed copy would flatten the smooth shading, so colour the vertices directly.
+  const g = geo;
+  const pos = g.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const dark = new THREE.Color('#2c3335');
+  const light = new THREE.Color('#4a5456');
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) / pitch;
+    const crown = Math.pow(0.5 + 0.5 * Math.cos(2 * Math.PI * u), 0.8);
+    c.copy(dark).lerp(light, crown);
+    colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  // Return the subdivided geometry itself: copying it back onto the indexed pillow
+  // geometry would keep the old index and scramble the triangles.
+  return g;
+}
+
+function subdivideOnce(THREE, geo) {
+  const src = geo.index ? geo.toNonIndexed() : geo;
+  const pos = src.attributes.position;
+  const out = [];
+  const mid = (a, b, o) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  for (let i = 0; i < pos.count; i += 3) {
+    const a = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+    const b = [pos.getX(i + 1), pos.getY(i + 1), pos.getZ(i + 1)];
+    const c = [pos.getX(i + 2), pos.getY(i + 2), pos.getZ(i + 2)];
+    const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a);
+    for (const v of [a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca]) out.push(v[0], v[1], v[2]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 // ---------------------------------------------------------------- chair
 export function createDyvlingeChair(THREE) {
   const group = new THREE.Group();
   group.name = 'dyvlinge-chair';
 
-  const cord = createCorduroyTextures(THREE, { ribs: 26, size: 512 });
-  const TILE = 0.13; // metres per texture tile (26 ribs -> ~5 mm wide wales)
+  // Clean matte dark-charcoal corduroy: low-frequency vertical stripes via box-projected
+  // UVs. No triplanar shader and no normal/bump maps, so the ribs stay straight and do
+  // not alias into moire swirls.
+  // Stripes come from vertex colours keyed only on local X, so they run straight and
+  // vertical on every face and never bend into contour swirls around the tufts.
   const fabric = new THREE.MeshStandardMaterial({
     color: '#ffffff',
-    map: cord.map,
-    normalMap: cord.normalMap,
-    normalScale: new THREE.Vector2(0.9, 0.9),
-    roughnessMap: cord.roughnessMap,
-    roughness: 0.92,
+    vertexColors: true,
+    roughness: 0.95,
     metalness: 0.0,
   });
-  if (!cord.map) fabric.color.set('#3a4244');
-  else applyTriplanarCorduroy(fabric, TILE);
 
   const env = chromeEnvTexture(THREE);
   const chrome = new THREE.MeshPhysicalMaterial({
@@ -349,8 +417,8 @@ export function createDyvlingeChair(THREE) {
   const sx = 0.135, szFront = 0.15, szBack = -0.12;
   const seatTufts = [[-sx, szFront], [sx, szFront], [-sx, szBack], [sx, szBack]];
   tuftGeometry(seatGeo, seatTufts, 'y', { radius: 0.095, depth: 0.04 });
-  boxProjectUV(THREE, seatGeo, TILE);
-  const seat = addMesh(swivel, seatGeo, fabric, 'dyvlinge-seat');
+  const seatCord = applyStraightCorduroyColors(THREE, seatGeo);
+  const seat = addMesh(swivel, seatCord, fabric, 'dyvlinge-seat');
   seat.position.set(0, seatCentreY, 0.025);
   seat.rotation.x = -0.045; // slightly sloped back toward the backrest
 
@@ -367,11 +435,11 @@ export function createDyvlingeChair(THREE) {
   const bxo = 0.135;
   const backTufts = [[-bxo, 0.075], [bxo, 0.075], [-bxo, -0.085], [bxo, -0.085]];
   tuftGeometry(backGeo, backTufts, 'z', { radius: 0.095, depth: 0.04 });
-  boxProjectUV(THREE, backGeo, TILE);
+  const backCord = applyStraightCorduroyColors(THREE, backGeo);
   const backPivot = new THREE.Group();
   backPivot.name = 'dyvlinge-back-pivot';
   swivel.add(backPivot);
-  const back = addMesh(backPivot, backGeo, fabric, 'dyvlinge-back');
+  const back = addMesh(backPivot, backCord, fabric, 'dyvlinge-back');
   // place so the top of the backrest reaches ~0.68 m and leans comfortably backward
   backPivot.position.set(0, 0.455, -0.255);
   backPivot.rotation.x = -0.20;
