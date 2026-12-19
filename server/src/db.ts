@@ -27,6 +27,11 @@ export type MediaRow = {
   library_edited?: number;
   library_cover?: number;
   library_kind?: string | null;
+  source?: string | null;
+  discogs_release_id?: number | null;
+  discogs_cover_url?: string | null;
+  label?: string;
+  catalog_number?: string;
   created_at: string;
   updated_at: string;
 };
@@ -89,6 +94,11 @@ export function openDatabase(file: string): ShelfDb {
   if (!names.has("library_edited")) db.exec("ALTER TABLE media ADD COLUMN library_edited INTEGER NOT NULL DEFAULT 0");
   if (!names.has("library_cover")) db.exec("ALTER TABLE media ADD COLUMN library_cover INTEGER NOT NULL DEFAULT 0");
   if (!names.has("library_kind")) db.exec("ALTER TABLE media ADD COLUMN library_kind TEXT");
+  if (!names.has("source")) db.exec("ALTER TABLE media ADD COLUMN source TEXT");
+  if (!names.has("discogs_release_id")) db.exec("ALTER TABLE media ADD COLUMN discogs_release_id INTEGER");
+  if (!names.has("discogs_cover_url")) db.exec("ALTER TABLE media ADD COLUMN discogs_cover_url TEXT");
+  if (!names.has("label")) db.exec("ALTER TABLE media ADD COLUMN label TEXT NOT NULL DEFAULT ''");
+  if (!names.has("catalog_number")) db.exec("ALTER TABLE media ADD COLUMN catalog_number TEXT NOT NULL DEFAULT ''");
   db.exec(`
     CREATE TABLE IF NOT EXISTS library_files (
       id TEXT PRIMARY KEY,
@@ -106,6 +116,8 @@ export function openDatabase(file: string): ShelfDb {
     );
     CREATE INDEX IF NOT EXISTS library_files_media ON library_files(media_id);
     CREATE UNIQUE INDEX IF NOT EXISTS media_library_key ON media(library_key) WHERE library_key IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS media_source ON media(source);
+    CREATE UNIQUE INDEX IF NOT EXISTS media_discogs_release ON media(discogs_release_id) WHERE discogs_release_id IS NOT NULL;
   `);
   db.prepare(
     `UPDATE media SET title = ?, format = ?, notes = ?
@@ -150,6 +162,10 @@ export function rowToItem(row: MediaRow, trackCount = 0): MediaItem {
     libraryKey: row.library_key ?? null,
     libraryKind: row.library_kind === "album" || row.library_kind === "movie" ? row.library_kind : null,
     trackCount,
+    source: row.source ?? null,
+    discogsReleaseId: row.discogs_release_id ?? null,
+    label: row.label ?? "",
+    catalogNumber: row.catalog_number ?? "",
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

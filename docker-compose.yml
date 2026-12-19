@@ -9,6 +9,9 @@ services:
       ADMIN_PASSCODE: ${ADMIN_PASSCODE:-}
       MUSIC_DIR: /music
       MOVIES_DIR: /movies
+      DISCOGS_USERNAME: ${DISCOGS_USERNAME:-isaacoliva}
+      DISCOGS_TOKEN: ${DISCOGS_TOKEN:-}
+      DISCOGS_SYNC_INTERVAL_MINUTES: ${DISCOGS_SYNC_INTERVAL_MINUTES:-360}
     volumes:
       - ./data:/app/data
       - ${NAS_MUSIC_PATH:-./music}:/music:ro

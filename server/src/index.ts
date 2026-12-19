@@ -45,7 +45,19 @@ async function main() {
   const clientDist = path.join(repoRoot, "client/dist");
   const musicDir = process.env.MUSIC_DIR || "";
   const moviesDir = process.env.MOVIES_DIR || "";
-  const { app, close } = await createApp({ dataDir, passcode, clientDist, musicDir, moviesDir });
+  const discogsUsername = process.env.DISCOGS_USERNAME || "isaacoliva";
+  const discogsToken = process.env.DISCOGS_TOKEN || "";
+  const discogsSyncIntervalMinutes = Number(process.env.DISCOGS_SYNC_INTERVAL_MINUTES || 360);
+  const { app, close } = await createApp({
+    dataDir,
+    passcode,
+    clientDist,
+    musicDir,
+    moviesDir,
+    discogsUsername,
+    discogsToken,
+    discogsSyncIntervalMinutes: Number.isFinite(discogsSyncIntervalMinutes) ? discogsSyncIntervalMinutes : 360,
+  });
   const server = app.listen(port, "0.0.0.0", () => {
     console.log(`Media Shelf listening on http://0.0.0.0:${port}`);
     console.log(`Data directory: ${dataDir}`);

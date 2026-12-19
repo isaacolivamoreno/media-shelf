@@ -1193,11 +1193,134 @@ export function createDeviceModel(THREE) {
     if (curZ < -INNER_D / 2 + 0.014) break;
   }
 
+  // Dynamic Discogs / shelf vinyl cover binding and smooth crate-digging animation
+  const texLoader = typeof window !== 'undefined' ? new THREE.TextureLoader() : null;
+  const coverTexCache = new Map();
+  const originalFrontMats = records.map((rec) => {
+    const mesh = rec.children[0];
+    return Array.isArray(mesh?.material) ? mesh.material[4] : null;
+  });
+  let currentActiveSlot = -1;
+
+  function loadCoverTex(url) {
+    if (!texLoader || !url) return null;
+    if (coverTexCache.has(url)) return coverTexCache.get(url);
+    const tex = texLoader.load(url);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = 4;
+    coverTexCache.set(url, tex);
+    return tex;
+  }
+
+  function setVinyls(vinyls, activeIndex) {
+    const list = Array.isArray(vinyls) ? vinyls : [];
+    const slotCount = records.length;
+    if (list.length === 0) {
+      currentActiveSlot = -1;
+      for (let i = 0; i < slotCount; i++) {
+        const rec = records[i];
+        rec.visible = true;
+        rec.userData.vinylId = null;
+        rec.userData.vinylIndex = -1;
+        const mesh = rec.children[0];
+        if (Array.isArray(mesh?.material) && originalFrontMats[i]) {
+          mesh.material[4] = originalFrontMats[i];
+        }
+      }
+      return;
+    }
+
+    const clampedActive = Math.max(0, Math.min(list.length - 1, activeIndex));
+    const windowStart = list.length > slotCount
+      ? Math.max(0, Math.min(list.length - slotCount, clampedActive - Math.floor(slotCount / 3)))
+      : 0;
+    currentActiveSlot = clampedActive - windowStart;
+
+    for (let i = 0; i < slotCount; i++) {
+      const rec = records[i];
+      const globalIdx = windowStart + i;
+      const item = list[globalIdx];
+      const mesh = rec.children[0];
+      if (!item) {
+        // Keep a few subtle backing sleeves behind small collections so the crate still feels full
+        const keepFiller = i < Math.min(slotCount, Math.max(list.length + 8, 16));
+        rec.visible = keepFiller;
+        rec.userData.vinylId = null;
+        rec.userData.vinylIndex = -1;
+        if (Array.isArray(mesh?.material) && originalFrontMats[i]) {
+          mesh.material[4] = originalFrontMats[i];
+        }
+        continue;
+      }
+
+      rec.visible = true;
+      rec.userData.vinylId = item.id;
+      rec.userData.vinylIndex = globalIdx;
+      rec.userData.title = item.creator ? `${item.creator} - ${item.title}` : item.title;
+      if (Array.isArray(mesh?.material)) {
+        const coverUrl = item.coverFront || null;
+        const tex = coverUrl ? loadCoverTex(coverUrl) : null;
+        if (tex) {
+          let coverMat = rec.userData._coverMat;
+          if (!coverMat) {
+            coverMat = new THREE.MeshStandardMaterial({
+              color: 0xffffff,
+              roughness: 0.34,
+              metalness: 0.02,
+            });
+            rec.userData._coverMat = coverMat;
+          }
+          if (coverMat.map !== tex) {
+            coverMat.map = tex;
+            coverMat.needsUpdate = true;
+          }
+          mesh.material[4] = coverMat;
+        } else if (originalFrontMats[i]) {
+          mesh.material[4] = originalFrontMats[i];
+        }
+      }
+    }
+  }
+
+  function animateCrate(dt, browsing) {
+    const k = 1 - Math.exp(-10 * Math.min(dt || 0.016, 0.05));
+    for (let i = 0; i < records.length; i++) {
+      const rec = records[i];
+      const restPos = rec.userData.restPosition;
+      const restRotX = rec.userData.restRotationX;
+      if (!restPos) continue;
+
+      let targetY = restPos.y;
+      let targetZ = restPos.z;
+      let targetRotX = restRotX;
+
+      if (browsing && currentActiveSlot >= 0) {
+        if (i < currentActiveSlot) {
+          targetRotX = 0.22;
+          targetZ = Math.min(INNER_D / 2 - 0.012, restPos.z + 0.024);
+        } else if (i === currentActiveSlot) {
+          targetY = restPos.y + 0.165;
+          targetZ = Math.min(INNER_D / 2 - 0.016, restPos.z + 0.014);
+          targetRotX = -0.02;
+        }
+      }
+
+      rec.position.y += (targetY - rec.position.y) * k;
+      rec.position.z += (targetZ - rec.position.z) * k;
+      rec.rotation.x += (targetRotX - rec.rotation.x) * k;
+    }
+  }
+
   // Expose interactive crate metadata for website vinyl crate-digging
   group.userData = {
     crateMeshGroup,
     records,
     frontRecord: records[0] || null,
+    setVinyls,
+    animateCrate,
     interiorBounds: {
       minX: -INNER_W / 2,
       maxX: INNER_W / 2,
@@ -1209,10 +1332,10 @@ export function createDeviceModel(THREE) {
   };
 
   function animate(_t, _isPlaying) {
-    // Static grounded crate by default; interactive flipping is driven externally via group.userData.records
+    // Static grounded crate by default; interactive flipping is driven via animateCrate
   }
 
-  return { group, animate, meta: DEVICE_META };
+  return { group, animate, setVinyls, animateCrate, meta: DEVICE_META };
 }
 
 export default createDeviceModel;

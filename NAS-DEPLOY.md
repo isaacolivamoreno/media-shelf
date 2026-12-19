@@ -59,3 +59,21 @@ NAS_MOVIES_PATH=/volume1/movies
 On the shelf, open More and choose Rescan NAS Music. That one action scans both folders. Audio files (`.mp3`, `.flac`, `.m4a`, `.wav`, `.ogg`, `.aac`, `.opus`) become vinyl albums. Video files (`.mp4`, `.m4v`, `.webm`, `.mov`, `.mkv`) become movies. A name like `Blade Runner (1982).mp4` becomes the title Blade Runner and the year 1982. Folder art named `cover`, `folder`, `front`, `album`, or `poster` is used as the sleeve. Browsers play `.mp4` and `.webm` reliably. `.mkv` and `.mov` are shelved, and playback depends on the browser.
 
 Rescan needs the passcode when `ADMIN_PASSCODE` is set. Playback does not. A title you edit by hand is left alone on the next rescan.
+
+## Discogs vinyl auto-sync
+
+Media Shelf can automatically sync your Discogs vinyl collection (with locally cached cover photos) and display it inside the Amoeba crate at `https://shelf.isaacoliva.io/vinyls`.
+
+1. Sign in to Discogs and open **Settings -> Developers**.
+2. Click **Generate new token** to create a free Personal Access Token.
+3. Add these lines to your UGOS Docker environment (or the `.env` file beside `docker-compose.yml`). Never commit the token to git:
+
+```bash
+DISCOGS_USERNAME=isaacoliva
+DISCOGS_TOKEN=your-personal-access-token
+DISCOGS_SYNC_INTERVAL_MINUTES=360
+```
+
+4. Rebuild and restart the Docker project in UGOS (or run `docker compose up -d --build`).
+
+The server syncs your vinyl collection automatically on startup and every 6 hours by default. Cover images are cached locally under `/app/data/uploads` so the 3D crate loads fast without hotlinking. You can also trigger an immediate sync from the **Sync Discogs** button inside `/vinyls` (protected by `ADMIN_PASSCODE`).

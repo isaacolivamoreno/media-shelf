@@ -10,6 +10,17 @@ export function roleOf(object: Object3D | null): Object3D | null {
   return null;
 }
 
+export function crateVinylIndexOf(object: Object3D | null): number {
+  let node = object;
+  while (node) {
+    if (typeof node.userData.vinylIndex === "number" && node.userData.vinylIndex >= 0) {
+      return node.userData.vinylIndex;
+    }
+    node = node.parent;
+  }
+  return -1;
+}
+
 export function crateTitles(object: Object3D): string[] {
   let node: Object3D | null = object;
   while (node) {
@@ -37,10 +48,17 @@ const STATION_ROLES = new Set([
   "vinyl-crate",
 ]);
 
-export function handleRoomRole(role: string, shelf: ShelfState, titles: string[]): boolean {
+export function handleRoomRole(role: string, shelf: ShelfState, titles: string[], clickedObject?: Object3D | null): boolean {
   if (role === "vinyl-crate") {
-    shelf.focusStation("vinyl-crate");
-    shelf.openCrate(titles);
+    const clickedIdx = clickedObject ? crateVinylIndexOf(clickedObject) : -1;
+    if (shelf.crateMode && clickedIdx >= 0) {
+      shelf.selectCrateIndex(clickedIdx);
+      return true;
+    }
+    if (clickedIdx >= 0) {
+      shelf.selectCrateIndex(clickedIdx);
+    }
+    shelf.enterCrateMode();
     return true;
   }
   if (role === "cd-rack") {

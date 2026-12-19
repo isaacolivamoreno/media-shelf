@@ -20,8 +20,15 @@ export function CustomGear({ item, focused }: { item: MediaItem; focused: boolea
     }
     return () => disposeTree(built.group);
   }, [built]);
-  useFrame(({ clock }) => {
+
+  useEffect(() => {
+    if (!built?.setCrateVinyls || !shelf) return;
+    built.setCrateVinyls(shelf.crateVinyls, shelf.crateIndex);
+  }, [built, shelf?.crateVinyls, shelf?.crateIndex]);
+
+  useFrame(({ clock }, delta) => {
     built?.animate(clock.elapsedTime, focused);
+    built?.animateCrate?.(delta, Boolean(shelf?.crateMode));
   });
   if (!built) return <GearSlab />;
   return (
@@ -31,7 +38,7 @@ export function CustomGear({ item, focused }: { item: MediaItem; focused: boolea
         const control = roleOf(event.object);
         const role = control?.userData.role;
         if (!control || typeof role !== "string") return;
-        if (shelf && handleRoomRole(role, shelf, crateTitles(control))) {
+        if (shelf && handleRoomRole(role, shelf, crateTitles(control), event.object)) {
           event.stopPropagation();
           return;
         }
