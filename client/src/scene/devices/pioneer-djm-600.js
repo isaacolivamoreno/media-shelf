@@ -511,9 +511,16 @@ export function createDeviceModel(THREE) {
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.86, r * 0.9, 0.8, 40), knobTop);
     cap.position.y = h + 0.3;
     grp.add(cap);
-    const ptr = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.35, r * 0.8), new THREE.MeshStandardMaterial({ color: pointerColor, roughness: 0.45 }));
+    const ptrMat = new THREE.MeshStandardMaterial({ color: pointerColor, roughness: 0.4 });
+    const ptr = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.35, r * 0.8), ptrMat);
     ptr.position.set(0, h + 0.8, -r * 0.42);
     grp.add(ptr);
+    if (opts.sideLine) {
+      // indicator continues down the front skirt so the setting reads from a low angle
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.9, h * 0.62, 0.3), ptrMat);
+      side.position.set(0, h * 0.62, -r * 0.975);
+      grp.add(side);
+    }
     const skirt = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.12, r * 1.18, 1.2, 40), blackPlastic);
     skirt.position.y = 0.6;
     grp.add(skirt);
@@ -537,8 +544,8 @@ export function createDeviceModel(THREE) {
     lever.position.set(px(u) + (horiz ? w * 0.18 : 0), surfaceY + 1.8, pz(v) + (horiz ? 0 : w * 0.18));
     add(lever);
   }
-  function button(u, v, w, d) {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, d), blackGloss);
+  function button(u, v, w, d, material) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, d), material || blackGloss);
     b.position.set(px(u), surfaceY + 1.1, pz(v));
     add(b);
     return b;
@@ -607,9 +614,9 @@ export function createDeviceModel(THREE) {
     const kx = cx + KNOB_DX, mx = cx + METER_DX;
     slideSwitch(kx, 36, 11, 5, true);
     knob(kx, 61, 6.6, 9.5, 0xf2f2f2, trimAngles[i]);
-    knob(kx, 89, 7.4, 10, eqColors[0], 0.0);
-    knob(kx, 117.5, 7.4, 10, eqColors[1], 0.0);
-    knob(kx, 146, 7.4, 10, eqColors[2], 0.0);
+    knob(kx, 89, 7.4, 10, eqColors[0], 0.0, { sideLine: true });
+    knob(kx, 117.5, 7.4, 10, eqColors[1], 0.0, { sideLine: true });
+    knob(kx, 146, 7.4, 10, eqColors[2], 0.0, { sideLine: true });
     channelMeters.push(makeMeter(mx, 57, 150, 3.0, 10, 'channel', i));
   });
 
@@ -619,9 +626,16 @@ export function createDeviceModel(THREE) {
 
   // ---------- cue buttons row
   const cueAmber = [];
+  const cueLit = { [CH_X[0]]: 'a', [CH_X[3]]: 'b' };
   [[CH_X[0], 'CH-1'], [CH_X[1], 'CH-2'], [CH_X[2], 'CH-3'], [CH_X[3], 'CH-4'], [MASTER_X, 'MASTER'], [FX_X, 'EFFECTS/SAMPLER']].forEach(([u, label], i) => {
     led(u, 196.5, 1.7, 0xffa21a, i === 1 || i === 4 ? 2.2 : 0.25);
-    button(u, 202.5, 14, 6.5);
+    // translucent amber cue caps that glow from inside while their deck plays
+    const cueMat = new THREE.MeshStandardMaterial({ color: 0x3a2a16, emissive: 0xff9a1f, emissiveIntensity: 0.18, roughness: 0.28, metalness: 0.05 });
+    const cueBtn = button(u, 202.5, 14, 6.5, cueMat);
+    const cueTop = new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.3, 5.2), cueMat);
+    cueTop.position.set(px(u), surfaceY + 2.3, pz(202.5));
+    add(cueTop);
+    cueAmber.push({ mat: cueMat, deck: cueLit[u] || null, phase: i * 1.3 });
     // label printed below button via small canvas decal
     const lc = makeCanvas(256, 48); const lg = lc.getContext('2d');
     lg.clearRect(0, 0, 256, 48); lg.fillStyle = INK; lg.font = '500 30px "Helvetica Neue", Helvetica, Arial, sans-serif'; lg.textAlign = 'center'; lg.textBaseline = 'middle'; lg.fillText(label, 128, 26);
@@ -790,7 +804,7 @@ export function createDeviceModel(THREE) {
       segs.push(m);
     }
     void tex;
-    return { segs, count, seed, kind };
+    return { segs, count, seed, kind, shown: 0, peak: 0, peakHold: 0 };
   }
 
   // ---------- rear connector panel (recessed, on -Z face)
@@ -856,7 +870,10 @@ export function createDeviceModel(THREE) {
     const b = 0.5 + 0.5 * Math.sin(t * (5.3 + seed * 0.21) + seed);
     return Math.min(1, 0.25 + 0.45 * pulse + 0.2 * a + 0.15 * b * pulse);
   }
+  let meterLast = null;
   function paintMeters(levels, t, isActive) {
+    const dt = meterLast === null ? 1 / 60 : Math.min(Math.max(t - meterLast, 0), 0.1);
+    meterLast = t;
     meters.forEach((m, idx) => {
       let lv;
       if (levels) {
@@ -867,11 +884,27 @@ export function createDeviceModel(THREE) {
       } else {
         lv = isActive ? level(t, m.seed) : 0.18 + 0.05 * Math.sin(t * 0.8 + m.seed);
       }
-      const lit = Math.max(0, Math.min(1.05, lv)) * m.count;
+      lv = Math.max(0, Math.min(1.05, lv || 0));
+      // lively ballistics: fast attack, slower release
+      const k = lv > m.shown ? 1 - Math.exp(-dt * 28) : 1 - Math.exp(-dt * 7);
+      m.shown += (lv - m.shown) * k;
+      // peak hold dot that hangs briefly, then falls
+      if (m.shown >= m.peak) {
+        m.peak = m.shown;
+        m.peakHold = 0.7;
+      } else {
+        m.peakHold -= dt;
+        if (m.peakHold <= 0) m.peak = Math.max(m.shown, m.peak - dt * 0.45);
+      }
+      const lit = m.shown * m.count;
+      const peakIdx = Math.min(m.count - 1, Math.floor(m.peak * m.count));
       m.segs.forEach((mat, i) => {
         const idxFromBottom = m.count - 1 - i;
         const on = idxFromBottom < lit;
-        mat.emissiveIntensity = on ? 2.2 : 0.12;
+        const partial = !on && idxFromBottom < lit + 1 ? lit - idxFromBottom : 0;
+        let e = on ? 2.2 : 0.12 + partial * 1.4;
+        if (m.peak > 0.08 && idxFromBottom === peakIdx && (levels || isActive)) e = Math.max(e, 2.8);
+        mat.emissiveIntensity = e;
       });
     });
   }
@@ -887,6 +920,15 @@ export function createDeviceModel(THREE) {
     }
     disp1.emissiveIntensity = isActive || live ? 1.2 : 0.9;
     disp2.emissiveIntensity = isActive || live ? 1.2 : 0.9;
+    // backlit cue buttons: deck cue caps glow while that deck plays, others idle dim
+    cueAmber.forEach((c) => {
+      let on;
+      if (c.deck === 'a') on = levels ? levels.a > 0.02 : isActive;
+      else if (c.deck === 'b') on = levels ? levels.b > 0.02 : isActive;
+      else on = false;
+      const glow = on ? 1.1 + 0.35 * Math.sin(t * 2.2 + c.phase) : 0.18;
+      c.mat.emissiveIntensity += (glow - c.mat.emissiveIntensity) * 0.2;
+    });
   }
   function setCrossfader(value) {
     const t = Math.min(1, Math.max(0, value));

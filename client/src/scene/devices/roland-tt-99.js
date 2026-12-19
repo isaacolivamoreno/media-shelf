@@ -378,6 +378,162 @@ function labelTexture(THREE, text, bg, fg, font = '600') {
   return makeTexture(THREE, c);
 }
 
+// Vinyl record face: near-black PVC with fine concentric micro-grooves, a lead-in
+// band, track gaps, and a crisp procedural centre label in TR-909 colours.
+function recordTexture(THREE) {
+  const N = 2048;
+  const c = canvas(N, N);
+  const ctx = c.getContext('2d');
+  const R = N / 2;
+  const K = R / 150; // record radius 150 mm
+  ctx.fillStyle = '#0d0d0f';
+  ctx.fillRect(0, 0, N, N);
+  // micro-grooves from the lead-in (146 mm) down to the lead-out (60 mm)
+  for (let r = 146; r > 60; r -= 0.22) {
+    const v = Math.random();
+    ctx.beginPath();
+    ctx.arc(R, R, r * K, 0, Math.PI * 2);
+    ctx.strokeStyle = v > 0.5 ? 'rgba(255,255,255,' + (0.025 + v * 0.03).toFixed(3) + ')' : 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+  }
+  // track gaps: slightly lighter, smoother bands between songs
+  [132, 118.5, 101, 86, 72].forEach((r) => {
+    ctx.beginPath(); ctx.arc(R, R, r * K, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(190,190,195,0.16)'; ctx.lineWidth = 1.1 * K; ctx.stroke();
+  });
+  // lead-in and run-out rings
+  ctx.beginPath(); ctx.arc(R, R, 147.5 * K, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1.2 * K; ctx.stroke();
+  // raised outer rim and label plateau shading
+  const rim = ctx.createRadialGradient(R, R, 146 * K, R, R, 150 * K);
+  rim.addColorStop(0, 'rgba(255,255,255,0.0)');
+  rim.addColorStop(0.7, 'rgba(255,255,255,0.05)');
+  rim.addColorStop(1, 'rgba(0,0,0,0.55)');
+  ctx.fillStyle = rim;
+  ctx.beginPath(); ctx.arc(R, R, 150 * K, 0, Math.PI * 2); ctx.arc(R, R, 146 * K, 0, Math.PI * 2, true); ctx.fill();
+
+  // ---- centre label, radius 50 mm
+  const L = 50 * K;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(R, R, L, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = COL.orange;
+  ctx.fillRect(R - L, R - L, L * 2, L * 2);
+  // paper grain
+  feltNoise(ctx, N, N, 0.035, 11);
+  // charcoal band across the lower half
+  ctx.fillStyle = '#2a2a2c';
+  ctx.fillRect(R - L, R + 14 * K, L * 2, L);
+  // ivory rings
+  ctx.strokeStyle = COL.cream;
+  ctx.lineWidth = 1.1 * K;
+  ctx.beginPath(); ctx.arc(R, R, 47.2 * K, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 0.5 * K;
+  ctx.beginPath(); ctx.arc(R, R, 45.4 * K, 0, Math.PI * 2); ctx.stroke();
+  // big 909
+  ctx.fillStyle = '#1f1f21';
+  ctx.font = '700 ' + (19 * K) + 'px "Michroma", "Orbitron", "Arial Black", sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('909', R, R - 25 * K);
+  ctx.fillStyle = '#2a2a2c';
+  ctx.font = '700 ' + (4.2 * K) + 'px "Arial", "Arimo", sans-serif';
+  ctx.fillText('CELEBRATION  33 1/3 RPM', R, R - 13.5 * K);
+  // side text left and right of the spindle
+  ctx.fillStyle = '#1f1f21';
+  ctx.font = '700 ' + (3.6 * K) + 'px "Arial", "Arimo", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('SIDE A', R - 42 * K, R + 1 * K);
+  ctx.textAlign = 'right';
+  ctx.fillText('STEREO', R + 42 * K, R + 1 * K);
+  // lower band text
+  ctx.fillStyle = COL.cream;
+  ctx.font = '700 ' + (4.4 * K) + 'px "Arial", "Arimo", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('ROLAND  909', R, R + 22 * K);
+  ctx.font = '600 ' + (3.2 * K) + 'px "Arial", "Arimo", sans-serif';
+  ctx.fillText('DIRECT DRIVE  DJ TURNTABLE', R, R + 28.5 * K);
+  drawRolandLogo(ctx, R - 15 * K, R + 33 * K, 6 * K, COL.orange);
+  ctx.restore();
+  // label edge
+  ctx.beginPath(); ctx.arc(R, R, L, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 0.6 * K; ctx.stroke();
+  return makeTexture(THREE, c);
+}
+
+// Side of the platter: brushed aluminium with strobe dot rows (lit by the strobe lamp).
+function rimStrobeTexture(THREE) {
+  const W = 4096, H = 128;
+  const c = canvas(W, H);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#bfc2c5';
+  ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 2400; i++) {
+    const y = Math.random() * H;
+    ctx.strokeStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.07)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  // dark strobe window band
+  ctx.fillStyle = '#1d1d1f';
+  ctx.fillRect(0, 22, W, 86);
+  const rows = [
+    { y: 40, n: 180, s: 4.2 },
+    { y: 65, n: 240, s: 3.6 },
+    { y: 90, n: 270, s: 3.4 },
+  ];
+  rows.forEach((row) => {
+    for (let i = 0; i < row.n; i++) {
+      const x = ((i + 0.5) / row.n) * W;
+      ctx.fillStyle = '#d9dad8';
+      ctx.fillRect(x - row.s * 0.55, row.y - row.s * 1.25, row.s * 1.1, row.s * 2.5);
+    }
+  });
+  const t = makeTexture(THREE, c);
+  t.wrapS = THREE.RepeatWrapping;
+  return t;
+}
+
+// Micro-groove sheen: adds a Kajiya-Kay style highlight stretched across the
+// groove tangent, so the record shows the classic bow-tie reflection of a real
+// vinyl disc that turns with the platter. Works on the built-in record and on
+// records mounted onto the platter by the room.
+function applyGrooveSheen(material, strength) {
+  if (!material || material.userData.grooveSheen) return;
+  material.userData.grooveSheen = true;
+  const prev = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    if (prev) prev.call(material, shader, renderer);
+    shader.uniforms.uGrooveSheen = { value: strength };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGroovePos;\nvarying vec3 vGrooveTan;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n{\n  vGroovePos = position;\n  vec3 grooveT = vec3(-position.y, position.x, 0.0);\n  if (length(grooveT) < 1e-4) grooveT = vec3(1.0, 0.0, 0.0);\n  vGrooveTan = normalize(normalMatrix * grooveT);\n}');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGroovePos;\nvarying vec3 vGrooveTan;\nuniform float uGrooveSheen;')
+      .replace('#include <opaque_fragment>', [
+        '{',
+        '  float grooveR = length(vGroovePos.xy);',
+        '  float grooveMask = smoothstep(50.0, 58.0, grooveR) * (1.0 - smoothstep(146.0, 150.0, grooveR));',
+        '  vec3 grooveT = normalize(vGrooveTan);',
+        '  vec3 grooveV = normalize(vViewPosition);',
+        '  float sheen = 0.0;',
+        '  #if NUM_DIR_LIGHTS > 0',
+        '  for (int gi = 0; gi < NUM_DIR_LIGHTS; gi++) {',
+        '    vec3 grooveH = normalize(grooveV + directionalLights[gi].direction);',
+        '    float tdoth = dot(grooveT, grooveH);',
+        '    float sinTH = sqrt(max(0.0, 1.0 - tdoth * tdoth));',
+        '    sheen += pow(sinTH, 90.0) * (0.55 + 0.45 * directionalLights[gi].color.g);',
+        '  }',
+        '  #endif',
+        '  float tdotv = dot(grooveT, grooveV);',
+        '  sheen += 0.25 * pow(sqrt(max(0.0, 1.0 - tdotv * tdotv)), 40.0);',
+        '  outgoingLight += vec3(0.92, 0.94, 1.0) * sheen * grooveMask * uGrooveSheen;',
+        '}',
+        '#include <opaque_fragment>',
+      ].join('\n'));
+  };
+  const prevKey = material.customProgramCacheKey;
+  material.customProgramCacheKey = () => (prevKey ? prevKey.call(material) : '') + '|groove-sheen';
+  material.needsUpdate = true;
+}
+
 // ---------------------------------------------------------------- geometry helpers
 function roundedRectShape(THREE, w, d, r) {
   const s = new THREE.Shape();
@@ -411,7 +567,7 @@ function topPlane(THREE, w, d, material, x, y, z) {
 
 export function createDeviceModel(THREE) {
   const root = new THREE.Group();
-  root.name = 'roland-tt-99';
+  root.name = 'roland-909';
   const body = new THREE.Group(); // mm space
   root.add(body);
 
@@ -423,7 +579,7 @@ export function createDeviceModel(THREE) {
   const matBrushed = new THREE.MeshStandardMaterial({ map: brushedTexture(THREE), color: '#e2e4e6', roughness: 0.3, metalness: 0.45 });
   const matBlack = new THREE.MeshStandardMaterial({ color: COL.black, roughness: 0.45, metalness: 0.1 });
   const matBlackGloss = new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.25, metalness: 0.2 });
-  const matArm = new THREE.MeshStandardMaterial({ color: COL.arm, roughness: 0.35, metalness: 0.15 });
+  const matArm = new THREE.MeshStandardMaterial({ map: brushedTexture(THREE, '#d3d6d9', false), color: '#eef0f2', roughness: 0.24, metalness: 0.85 });
   const matKnob = new THREE.MeshStandardMaterial({ color: COL.knob, roughness: 0.6, metalness: 0.05 });
 
   // ---- feet (4 large round isolation feet)
@@ -498,7 +654,7 @@ export function createDeviceModel(THREE) {
   // Record center height, in this group's millimetre space, just above the slipmat.
   platter.userData.recordY = TOP + 18.4;
   body.add(platter);
-  const platterSide = new THREE.MeshStandardMaterial({ map: brushedTexture(THREE, '#c9cbcd', false), color: '#e0e2e4', roughness: 0.3, metalness: 0.45 });
+  const platterSide = new THREE.MeshStandardMaterial({ map: rimStrobeTexture(THREE), color: '#e6e8ea', roughness: 0.3, metalness: 0.5 });
   const platterMesh = new THREE.Mesh(new THREE.CylinderGeometry(166, 164.5, 13, 128), [platterSide, new THREE.MeshStandardMaterial({ map: platterTexture(THREE), roughness: 0.4, metalness: 0.35 }), platterSide]);
   platterMesh.position.y = TOP + 1 + 6.5;
   platter.add(platterMesh);
@@ -524,6 +680,32 @@ export function createDeviceModel(THREE) {
   const spindleTip = new THREE.Mesh(new THREE.SphereGeometry(3.6, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), matChrome);
   spindleTip.position.y = TOP + 15.6 + 10;
   platter.add(spindleTip);
+
+  // ---- vinyl record on the platter (standalone and empty-deck view)
+  // Hidden while the room has a loaded record mounted on this platter.
+  const SLIP_TOP = TOP + 14 + 1.6;
+  const record = new THREE.Group();
+  record.name = 'roland-909-record';
+  platter.add(record);
+  const vinylEdge = new THREE.MeshStandardMaterial({ color: '#0c0c0e', roughness: 0.42, metalness: 0.08 });
+  const vinylFace = new THREE.MeshStandardMaterial({ map: recordTexture(THREE), roughness: 0.34, metalness: 0.05 });
+  applyGrooveSheen(vinylFace, 0.1);
+  const recordEdge = new THREE.Mesh(new THREE.CylinderGeometry(150, 149.4, 1.9, 160, 1, true), vinylEdge);
+  recordEdge.position.y = SLIP_TOP + 0.95;
+  record.add(recordEdge);
+  const recordUnder = new THREE.Mesh(new THREE.CircleGeometry(150, 128), vinylEdge);
+  recordUnder.rotation.x = Math.PI / 2;
+  recordUnder.position.y = SLIP_TOP + 0.02;
+  record.add(recordUnder);
+  const recordTop = new THREE.Mesh(new THREE.CircleGeometry(150, 192), vinylFace);
+  recordTop.rotation.x = -Math.PI / 2;
+  recordTop.position.y = SLIP_TOP + 1.9 + 0.01;
+  record.add(recordTop);
+  // raised label plateau edge
+  const labelRim = new THREE.Mesh(new THREE.RingGeometry(50, 51.2, 96), new THREE.MeshStandardMaterial({ color: '#151517', roughness: 0.35, metalness: 0.1 }));
+  labelRim.rotation.x = -Math.PI / 2;
+  labelRim.position.y = SLIP_TOP + 1.9 + 0.03;
+  record.add(labelRim);
 
   // strobe light glow on the rim (red/orange LEDs shining on dots near power knob)
   const strobeGlow = new THREE.Mesh(new THREE.CircleGeometry(17, 32), new THREE.MeshBasicMaterial({ color: '#ff3a1a', transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -568,14 +750,34 @@ export function createDeviceModel(THREE) {
   body.add(startBtn);
   const startLbl = topPlane(THREE, 36, 26, new THREE.MeshStandardMaterial({ map: labelTexture(THREE, 'START/STOP', COL.cream, '#3a3a30'), roughness: 0.5 }), -194.5, TOP + 4.3, 149.5);
   body.add(startLbl);
+  const startSkirt = new THREE.Mesh(roundedBox(THREE, 38.4, 1.4, 28.4, 1.4, 0.3), new THREE.MeshStandardMaterial({ color: '#b9b39a', roughness: 0.55 }));
+  startSkirt.position.set(-194.5, TOP + 0.9, 149.5);
+  body.add(startSkirt);
 
   // ---- target light (pop-up stylus light) and its button, front centre-right
-  const tl = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 14, 32), matBrushed);
-  tl.position.set(34, TOP + 7, 155);
-  body.add(tl);
-  const tlTop = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 5.5, 1.5, 32), new THREE.MeshStandardMaterial({ color: '#f4f1e0', emissive: '#fff4cc', emissiveIntensity: 0.15, roughness: 0.3 }));
-  tlTop.position.set(34, TOP + 14.5, 155);
-  body.add(tlTop);
+  // pop-up stylus target light: housing sleeve on the plinth, lamp head that rises when playing
+  const tlSleeve = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 6.8, 3, 32), matBlackGloss);
+  tlSleeve.position.set(34, TOP + 1.5, 155);
+  body.add(tlSleeve);
+  const targetLight = new THREE.Group();
+  targetLight.position.set(34, TOP, 155);
+  body.add(targetLight);
+  const tl = new THREE.Mesh(new THREE.CylinderGeometry(5.3, 5.5, 14, 32), matBrushed);
+  tl.position.y = 7;
+  targetLight.add(tl);
+  const tlTop = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 5.3, 1.5, 32), new THREE.MeshStandardMaterial({ color: '#f4f1e0', emissive: '#fff4cc', emissiveIntensity: 0.15, roughness: 0.3 }));
+  tlTop.position.y = 14.5;
+  targetLight.add(tlTop);
+  // small lens window facing the platter, and a soft pool of light on the record edge
+  const tlLensMat = new THREE.MeshStandardMaterial({ color: '#fff6dc', emissive: '#ffe9b0', emissiveIntensity: 0.2, roughness: 0.25 });
+  const tlLens = new THREE.Mesh(new THREE.BoxGeometry(6.2, 4.2, 1.2), tlLensMat);
+  tlLens.position.set(-2.2, 11.2, -4.6);
+  tlLens.rotation.y = 0.35;
+  targetLight.add(tlLens);
+  const tlPool = new THREE.Mesh(new THREE.CircleGeometry(9, 32), new THREE.MeshBasicMaterial({ color: '#ffe7b8', transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  tlPool.rotation.x = -Math.PI / 2;
+  tlPool.position.set(27, TOP + 0.12, 147);
+  body.add(tlPool);
   const tlBtn = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 2.5, 32), matChrome);
   tlBtn.position.set(48, TOP + 1.2, 156);
   body.add(tlBtn);
@@ -592,6 +794,14 @@ export function createDeviceModel(THREE) {
   const speedLed = new THREE.Mesh(new THREE.BoxGeometry(3, 0.6, 2), new THREE.MeshStandardMaterial({ color: '#ff4020', emissive: '#ff3010', emissiveIntensity: 1.2 }));
   speedLed.position.set(188, TOP + 0.6, 150.5);
   body.add(speedLed);
+  // 33 / 45 RPM indicator windows set into each speed button
+  const rpm33Mat = new THREE.MeshStandardMaterial({ color: '#ff5a2a', emissive: '#ff3a10', emissiveIntensity: 1.4, roughness: 0.3 });
+  const rpm45Mat = new THREE.MeshStandardMaterial({ color: '#7a2a1a', emissive: '#ff3a10', emissiveIntensity: 0.08, roughness: 0.3 });
+  [[169, rpm33Mat], [207, rpm45Mat]].forEach(([x, m]) => {
+    const ind = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.5, 1.3), m);
+    ind.position.set(x, TOP + 3.45, 147.4);
+    body.add(ind);
+  });
 
   // ---- pitch fader knob
   const fader = new THREE.Group();
@@ -599,10 +809,16 @@ export function createDeviceModel(THREE) {
   const fKnob = new THREE.Mesh(roundedBox(THREE, 17, 7, 13, 1.5, 0.6), new THREE.MeshStandardMaterial({ color: '#4b4a40', roughness: 0.5 }));
   fKnob.position.y = 0.5;
   fader.add(fKnob);
-  const fLine = new THREE.Mesh(new THREE.BoxGeometry(17.2, 0.4, 1.2), new THREE.MeshStandardMaterial({ color: COL.orange, roughness: 0.4 }));
+  const fLineMat = new THREE.MeshStandardMaterial({ color: COL.orange, emissive: COL.orange, emissiveIntensity: 0.35, roughness: 0.4 });
+  const fLine = new THREE.Mesh(new THREE.BoxGeometry(17.2, 0.4, 1.2), fLineMat);
   fLine.position.y = 7.6;
   fader.add(fLine);
   body.add(fader);
+  // centre detent LED beside the pitch 0 mark
+  const detentMat = new THREE.MeshStandardMaterial({ color: '#ff7a2a', emissive: '#ff5a10', emissiveIntensity: 1.6, roughness: 0.3 });
+  const detentLed = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 1.4), detentMat);
+  detentLed.position.set(170.5, TOP + 0.3, 51.5);
+  body.add(detentLed);
   // quartz lock LED (green) beside 0
   const qLed = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.5, 2.4), new THREE.MeshStandardMaterial({ color: '#7dff4a', emissive: '#52ff20', emissiveIntensity: 1.4 }));
   qLed.position.set(170.5, TOP + 0.3, 57);
@@ -699,8 +915,13 @@ export function createDeviceModel(THREE) {
     new THREE.Vector3(-6, 13, 190),
   ];
   const curve = new THREE.CatmullRomCurve3(armPts, false, 'catmullrom', 0.5);
-  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 80, 5.2, 20, false), matArm);
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 96, 5.0, 24, false), matArm);
   armPivot.add(tube);
+  // 909 orange accent ring where the tube leaves the gimbal
+  const accentRing = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 5.6, 7, 24), new THREE.MeshStandardMaterial({ color: COL.arm, roughness: 0.35, metalness: 0.15 }));
+  accentRing.position.set(0.3, 20, 12);
+  accentRing.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), curve.getTangent(0.1).normalize());
+  armPivot.add(accentRing);
 
   // headshell collar + headshell
   const end = curve.getPoint(1);
@@ -807,11 +1028,48 @@ export function createDeviceModel(THREE) {
   armPivot.updateMatrixWorld(true);
   let armAngle = REST;
 
-  function animate(timeSec, isActive, progress) {
+  // Tonearm lift: the headshell rides down onto the record while playing.
+  const hsRestY = hs.position.y;
+  const LIFT = 4.6;
+  // Motor spin-up and brake: platter speed eases toward its target.
+  let spin = 0;
+  let popup = 0; // 0 = target light down, 1 = popped up
+  let sheenScan = 0;
+
+  // A record mounted by the room onto this platter hides the built-in record.
+  function mountedRecord() {
+    for (let i = 0; i < platter.children.length; i++) {
+      const child = platter.children[i];
+      if (child !== record && child.name === 'playing-record') return child;
+    }
+    return null;
+  }
+
+  function polishMountedRecord(mounted) {
+    if (!mounted || mounted.userData.grooveSheenChecked) return;
+    mounted.userData.grooveSheenChecked = true;
+    mounted.traverse((node) => {
+      if (!node.isMesh || !node.material || Array.isArray(node.material)) return;
+      if (node.geometry && node.geometry.type === 'CircleGeometry') applyGrooveSheen(node.material, 0.1);
+    });
+  }
+
+  /**
+   * Animate the Roland 909 deck.
+   * timeSec: scene clock in seconds. isActive: platter spinning and arm on the record.
+   * progress: optional 0..1 track position that moves the stylus from the lead-in to the lead-out.
+   * options: optional { rpm } to switch between 33.3 and 45.
+   */
+  function animate(timeSec, isActive, progress, options) {
     const t = typeof timeSec === 'number' ? timeSec : 0;
     const dt = last === null ? 0 : Math.min(Math.max(t - last, 0), 0.1);
     last = t;
-    if (isActive) angle += omega * dt;
+    const rpm = options && typeof options.rpm === 'number' ? options.rpm : RPM;
+    const target = isActive ? (rpm / 60) * Math.PI * 2 : 0;
+    // torque-limited approach: quick spin-up, slightly slower brake
+    spin += (target - spin) * Math.min(1, dt * (isActive ? 3.2 : 2.2));
+    if (!isActive && spin < 0.002) spin = 0;
+    angle += spin * dt;
     platter.rotation.y = -angle; // clockwise viewed from above
     const along = typeof progress === 'number' ? Math.min(1, Math.max(0, progress)) : 0;
     const goal = isActive ? OUTER + (INNER - OUTER) * along : REST;
@@ -820,11 +1078,49 @@ export function createDeviceModel(THREE) {
     const span = Math.max(0.05, Math.abs(OUTER - REST));
     cueT = isActive ? Math.min(1, Math.abs(armAngle - REST) / span) : Math.max(0, cueT - dt * 2.2);
     armPivot.rotation.x = 0.0;
-    hs.position.y = end.y - 4.6 * (isActive ? 1 : cueT);
+    // cue down onto the groove while playing, lift when stopped
+    const drop = isActive ? 1 : cueT;
+    hs.position.y = hsRestY - LIFT * drop + (isActive ? Math.sin(angle * 2) * 0.04 : 0);
+
+    // target light pops up while playing
+    popup += ((isActive ? 1 : 0) - popup) * Math.min(1, dt * 3.0);
+    targetLight.position.y = TOP + popup * 7;
+    tlTop.material.emissiveIntensity = 0.15 + popup * 1.5;
+    tlLensMat.emissiveIntensity = 0.2 + popup * 1.8;
+    tlPool.material.opacity = popup * 0.16;
+
     lampMat.emissiveIntensity = isActive ? 1.6 : 0.25;
     strobeGlow.material.opacity = isActive ? 0.45 : 0.12;
     speedLed.material.emissiveIntensity = isActive ? 1.6 : 0.5;
+    rpm33Mat.emissiveIntensity = rpm > 40 ? 0.08 : (isActive ? 2.0 : 1.2);
+    rpm45Mat.emissiveIntensity = rpm > 40 ? (isActive ? 2.0 : 1.2) : 0.08;
+    detentLed.material.emissiveIntensity = 1.5 + (isActive ? 0.25 * Math.sin(t * 1.3) : 0);
+    qLed.material.emissiveIntensity = isActive ? 1.6 : 1.1;
+
+    // records are mounted after the model is built, so re-check cheaply now and then
+    sheenScan -= dt;
+    if (sheenScan <= 0) {
+      sheenScan = 0.5;
+      const mounted = mountedRecord();
+      record.visible = !(mounted && mounted.visible);
+      polishMountedRecord(mounted);
+    }
   }
 
-  return { group: root, animate };
+  function setTonearm(cueAmount) {
+    // 0 = arm on the rest, 1 = stylus at the lead-in groove
+    const k = Math.min(1, Math.max(0, cueAmount));
+    armAngle = REST + (OUTER - REST) * k;
+    armPivot.rotation.y = armAngle;
+  }
+
+  animate(0, false);
+  return {
+    group: root,
+    animate,
+    platter,
+    record,
+    setTonearm,
+    getPlatterAngle: () => angle,
+  };
 }
